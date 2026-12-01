@@ -28,6 +28,7 @@ import {
   type LineRecipientCandidate,
   type LineWebhookEvent,
 } from './line.service';
+import { Audit } from '../audit/audit.decorator';
 
 @ApiTags('line')
 @Controller({ path: 'line', version: '1' })
@@ -39,6 +40,7 @@ export class LineController {
   // throttler so a redelivery burst can't be dropped with a 429.
   @SkipThrottle()
   @Post('webhook')
+  @Audit('line.webhook', { actorType: 'webhook' })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Receive LINE Messaging API webhook events (signature-verified)',
@@ -71,6 +73,7 @@ export class LineController {
   }
 
   @Post('link-start')
+  @Audit('line.link_start')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
@@ -109,6 +112,7 @@ export class LineController {
   }
 
   @Post('link-code')
+  @Audit('line.link_code')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
@@ -121,6 +125,7 @@ export class LineController {
   }
 
   @Delete('link')
+  @Audit('line.unlink')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)

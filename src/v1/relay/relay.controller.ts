@@ -34,6 +34,7 @@ import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { PulseRelayDto } from './dto/pulse-relay.dto';
 import { UpdateRelayDto } from './dto/update-relay.dto';
 import { RelayService } from './relay.service';
+import { Audit, NoAudit } from '../audit/audit.decorator';
 
 @ApiBearerAuth('bearerAuth')
 @ApiSecurity('apiKey')
@@ -146,6 +147,7 @@ export class RelayController {
   }
 
   @Patch(':dev_eui')
+  @Audit('relay.set', { targetType: 'device', targetParam: 'dev_eui' })
   @UseGuards(JwtAuthGuard)
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiBody({ type: UpdateRelayDto })
@@ -168,6 +170,7 @@ export class RelayController {
   }
 
   @Post(':dev_eui/pulse')
+  @Audit('relay.pulse', { targetType: 'device', targetParam: 'dev_eui' })
   @UseGuards(JwtAuthGuard)
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiBody({ type: PulseRelayDto })
@@ -191,6 +194,10 @@ export class RelayController {
   }
 
   @Post(':dev_eui/status-request')
+  @Audit('relay.status_request', {
+    targetType: 'device',
+    targetParam: 'dev_eui',
+  })
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
@@ -212,6 +219,9 @@ export class RelayController {
   }
 
   @Post('tti/up')
+  @NoAudit(
+    'machine: TTI uplink webhook on every relay report (kept in cw_relay_reports)',
+  )
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Receive TTI relay confirmation uplinks',

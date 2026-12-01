@@ -3,11 +3,14 @@ import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { SupabaseService } from '../../supabase/supabase.service';
+import { runWithRequestContext } from '../audit/request-context';
+import { fakeRequestContext } from '../audit/audit.testing';
 
 describe('AuthService', () => {
   let service: AuthService;
 
   const mockSignIn = jest.fn();
+  const mockSignOut = jest.fn();
 
   const mockClient = {
     auth: {
@@ -26,6 +29,9 @@ describe('AuthService', () => {
           useValue: {
             getAuthClient: jest.fn().mockReturnValue(mockClient),
             getClient: jest.fn(),
+            getAdminClient: jest
+              .fn()
+              .mockReturnValue({ auth: { admin: { signOut: mockSignOut } } }),
           },
         },
         {
@@ -94,6 +100,77 @@ describe('AuthService', () => {
       expect(result.message).toBe('Login successful.');
       expect(result.result.accessToken).toBe('token-abc');
       expect(result.result.refreshToken).toBe('refresh-abc');
+    });
+
+    it('names the person and session in the audit event', async () => {
+      const payload = Buffer.from(
+        JSON.stringify({ session_id: 'c0ffee00-0000-4000-8000-000000000001' }),
+      ).toString('base64url');
+      mockSignIn.mockResolvedValue({
+        data: {
+          user: { id: 'user-1', email: 'Op@Farm.jp' },
+          session: {
+            access_token: `h.${payload}.s`,
+            refresh_token: 'r',
+            token_type: 'bearer',
+            expires_in: 3600,
+            expires_at: 1700000000,
+          },
+        },
+        error: null,
+      });
+      const context = fakeRequestContext();
+      await runWithRequestContext(context, () =>
+        service.loginWithPassword('op@farm.jp', 'StrongPassword123!'),
+      );
+      expect(context.annotation).toMatchObject({
+        actorUserId: 'user-1',
+        actorEmail: 'op@farm.jp',
+        sessionId: 'c0ffee00-0000-4000-8000-000000000001',
+      });
+    });
+
+    it('records a failed login as denied with the email tried', async () => {
+      mockSignIn.mockResolvedValue({
+        data: { session: null },
+        error: { message: 'Invalid login credentials' },
+      });
+      const context = fakeRequestContext();
+      await expect(
+        runWithRequestContext(context, () =>
+          service.loginWithPassword(' Who@Example.com ', 'wrong'),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(context.annotation).toMatchObject({
+        actorEmail: 'who@example.com',
+        outcome: 'denied',
+        details: { reason: 'Invalid login credentials' },
+      });
+    });
+  });
+
+  describe('logout', () => {
+    it('signs out this session only', async () => {
+      mockSignOut.mockResolvedValue({ error: null });
+      await service.logout('Bearer token-abc');
+      expect(mockSignOut).toHaveBeenCalledWith('token-abc', 'local');
+    });
+
+    it('treats an already invalid token as signed out', async () => {
+      mockSignOut.mockResolvedValue({ error: { status: 401, message: 'x' } });
+      await expect(service.logout('Bearer token-abc')).resolves.toBeUndefined();
+    });
+
+    it('rejects a missing token and reports other failures', async () => {
+      await expect(service.logout(undefined)).rejects.toThrow(
+        'Missing bearer token',
+      );
+      mockSignOut.mockResolvedValue({
+        error: { status: 500, message: 'down' },
+      });
+      await expect(service.logout('Bearer t')).rejects.toThrow(
+        'Failed to sign out',
+      );
     });
   });
 });

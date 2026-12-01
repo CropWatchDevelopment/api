@@ -13,6 +13,7 @@ import {
   type AccountRemovalChallenge,
 } from './account-removal.service';
 import { RequestAccountRemovalDto } from './dto/request-account-removal.dto';
+import { Audit } from '../audit/audit.decorator';
 
 // Public, unauthenticated endpoints. Anonymous callers are IP-keyed by
 // UserThrottlerGuard (trust proxy is pinned in main.ts), so these tight
@@ -34,6 +35,7 @@ export class AccountRemovalController {
 
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
   @Post('request')
+  @Audit('account.removal_request')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Submit an account removal request (public; emails the operators)',

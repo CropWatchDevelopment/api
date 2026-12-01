@@ -10,6 +10,9 @@ import helmet from 'helmet';
 import { join } from 'path';
 import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { AllExceptionsFilter } from './v1/common/filters/all-exceptions.filter';
+import { AuditService } from './v1/audit/audit.service';
+import { getRequestContext } from './v1/audit/request-context';
+import { createRequestContextMiddleware } from './v1/audit/request-context.middleware';
 import { STATUS_CODES } from 'http';
 import type { Express, NextFunction, Request, Response } from 'express';
 
@@ -57,7 +60,12 @@ async function bootstrap() {
     }),
   );
 
+  // Request context first: every later step (the request log, the database
+  // client, the audit interceptor) reads its request id and client address.
+  app.use(createRequestContextMiddleware(process.env.PRIVATE_CW_FORWARD_KEY));
+
   app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestId = getRequestContext()?.requestId ?? '-';
     const endpoint = req.originalUrl || req.url || 'unknown';
     const method = req.method || 'UNKNOWN';
     const requesterIp = getRequesterIp(req);
@@ -69,7 +77,9 @@ async function bootstrap() {
       }
 
       hasLogged = true;
-      logger.log(`${requesterIp} - ${endpoint} - ${method} - ${result}`);
+      logger.log(
+        `${requesterIp} - ${endpoint} - ${method} - ${result} - ${requestId}`,
+      );
     };
 
     res.on('finish', () => {
@@ -95,7 +105,12 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  app.useGlobalFilters(new AllExceptionsFilter());
+  const auditService = app.get(AuditService);
+  app.useGlobalFilters(
+    new AllExceptionsFilter((request, status, exception) =>
+      auditService.recordRejected(request, status, exception),
+    ),
+  );
   app.enableVersioning({
     type: VersioningType.URI,
     defaultVersion: '1',

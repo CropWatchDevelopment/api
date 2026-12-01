@@ -37,6 +37,7 @@ import { CancelSubscriptionDto } from './dto/cancel-subscription.dto';
 import { AdminSetBillingModeDto } from './dto/admin-set-billing-mode.dto';
 import { AdminSetManualSeatsDto } from './dto/admin-set-manual-seats.dto';
 import { AdminSetReportingDto } from './dto/admin-set-reporting.dto';
+import { Audit } from '../audit/audit.decorator';
 
 @ApiBearerAuth('bearerAuth')
 @ApiSecurity('apiKey')
@@ -89,6 +90,7 @@ export class PaymentsController {
   // ---------------------------------------------------------------------------
 
   @Post('subscriptions/device/checkout')
+  @Audit('billing.device_checkout')
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiOperation({
     summary: 'Create a hosted checkout for device licenses (seats, min 3)',
@@ -101,6 +103,7 @@ export class PaymentsController {
   }
 
   @Patch('subscriptions/device/seats')
+  @Audit('billing.device_seats_change')
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiOperation({ summary: 'Change the number of device licenses (seats)' })
   changeDeviceSeats(
@@ -111,6 +114,7 @@ export class PaymentsController {
   }
 
   @Delete('subscriptions/device')
+  @Audit('billing.device_subscription_cancel')
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiOperation({
     summary: 'Cancel the device subscription (all seats)',
@@ -130,6 +134,7 @@ export class PaymentsController {
   // ---------------------------------------------------------------------------
 
   @Post('subscriptions/reporting/checkout')
+  @Audit('billing.reporting_checkout')
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiOperation({
     summary: 'Create a hosted checkout for the reporting add-on',
@@ -139,6 +144,7 @@ export class PaymentsController {
   }
 
   @Delete('subscriptions/reporting')
+  @Audit('billing.reporting_subscription_cancel')
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiOperation({ summary: 'Cancel the reporting add-on subscription' })
   cancelReportingSubscription(
@@ -156,6 +162,7 @@ export class PaymentsController {
   // ---------------------------------------------------------------------------
 
   @Post('licenses/:id/assign')
+  @Audit('license.assign', { targetType: 'license' })
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiParam({ name: 'id', description: 'License id', type: Number })
   @ApiOperation({ summary: 'Assign a license to a device' })
@@ -172,6 +179,7 @@ export class PaymentsController {
   }
 
   @Patch('licenses/:id/move')
+  @Audit('license.move', { targetType: 'license' })
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiParam({ name: 'id', description: 'License id', type: Number })
   @ApiOperation({ summary: 'Move a license to a different device' })
@@ -184,6 +192,7 @@ export class PaymentsController {
   }
 
   @Post('licenses/:id/unassign')
+  @Audit('license.unassign', { targetType: 'license' })
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiParam({ name: 'id', description: 'License id', type: Number })
   @ApiOperation({ summary: 'Unassign a license from its device' })
@@ -195,6 +204,7 @@ export class PaymentsController {
   }
 
   @Post('licenses/:id/cancel')
+  @Audit('license.cancel', { targetType: 'license' })
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiParam({ name: 'id', description: 'License id', type: Number })
   @ApiOperation({
@@ -209,6 +219,7 @@ export class PaymentsController {
   }
 
   @Post('portal')
+  @Audit('billing.portal_open')
   @UseGuards(JwtAuthGuard, OrgOwnerGuard)
   @ApiOperation({ summary: 'Open the Stripe customer billing portal' })
   openPortal(@CurrentUser() user: AuthenticatedUser) {
@@ -230,6 +241,10 @@ export class PaymentsController {
   }
 
   @Patch('admin/customers/:userId/billing-mode')
+  @Audit('billing.admin_set_mode', {
+    targetType: 'user',
+    targetParam: 'userId',
+  })
   @UseGuards(JwtAuthGuard, StaffGuard)
   @ApiParam({ name: 'userId', description: 'Profile id (uuid)' })
   @ApiOperation({ summary: "Staff: switch a customer's billing mode" })
@@ -241,6 +256,10 @@ export class PaymentsController {
   }
 
   @Put('admin/customers/:userId/manual-seats')
+  @Audit('billing.admin_set_manual_seats', {
+    targetType: 'user',
+    targetParam: 'userId',
+  })
   @UseGuards(JwtAuthGuard, StaffGuard)
   @ApiParam({ name: 'userId', description: 'Profile id (uuid)' })
   @ApiOperation({
@@ -255,6 +274,10 @@ export class PaymentsController {
   }
 
   @Patch('admin/customers/:userId/reporting')
+  @Audit('billing.admin_set_reporting', {
+    targetType: 'user',
+    targetParam: 'userId',
+  })
   @UseGuards(JwtAuthGuard, StaffGuard)
   @ApiParam({ name: 'userId', description: 'Profile id (uuid)' })
   @ApiOperation({
@@ -276,6 +299,7 @@ export class PaymentsController {
   // throttler so a retry burst can't get billing events dropped with a 429.
   @SkipThrottle()
   @Post('webhook')
+  @Audit('billing.stripe_webhook', { actorType: 'webhook' })
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Receive Stripe webhook events (signature-verified)',

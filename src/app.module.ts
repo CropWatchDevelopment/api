@@ -29,6 +29,7 @@ import { OrganizationsModule } from './v1/organizations/organizations.module';
 import { CropsModule } from './v1/crops/crops.module';
 import { GroupsModule } from './v1/groups/groups.module';
 import { AiRecommendationsModule } from './v1/ai-recommendations/ai-recommendations.module';
+import { AuditModule } from './v1/audit/audit.module';
 
 @Module({
   imports: [
@@ -85,6 +86,7 @@ import { AiRecommendationsModule } from './v1/ai-recommendations/ai-recommendati
     CropsModule,
     GroupsModule,
     AiRecommendationsModule,
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: UserThrottlerGuard }],

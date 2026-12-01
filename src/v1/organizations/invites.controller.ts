@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt.auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { OrganizationsService } from './organizations.service';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller({ path: 'invites', version: '1' })
 export class InvitesController {
@@ -25,6 +26,7 @@ export class InvitesController {
   }
 
   @Post(':token/accept')
+  @Audit('org.invite_accept', { targetType: 'org_invite' })
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('bearerAuth')
   @ApiSecurity('apiKey')

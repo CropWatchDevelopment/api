@@ -3060,6 +3060,25 @@ export type Database = {
         Args: { p_decided_by: string; p_request_id: string }
         Returns: undefined
       }
+      audit_record_event: { Args: { p_event: Json }; Returns: number }
+      audit_search_events: {
+        Args: {
+          p_before_at?: string
+          p_before_id?: number
+          p_filters?: Json
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      audit_search_row_changes: {
+        Args: {
+          p_before_at?: string
+          p_before_id?: number
+          p_filters?: Json
+          p_limit?: number
+        }
+        Returns: Json
+      }
       convert_org_to_company: {
         Args: { p_converted_by: string; p_name: string; p_org_id: string }
         Returns: undefined

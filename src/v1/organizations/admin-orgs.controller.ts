@@ -21,6 +21,7 @@ import {
   AdminSearchOrgsQueryDto,
   AdminTransferOwnershipDto,
 } from './dto/organizations.dtos';
+import { Audit } from '../audit/audit.decorator';
 
 /** Staff-only org administration (search, convert, transfer, link/unlink). */
 @Controller({ path: 'admin/orgs', version: '1' })
@@ -40,6 +41,10 @@ export class AdminOrgsController {
   }
 
   @Post(':orgId/convert')
+  @Audit('org.admin_convert', {
+    targetType: 'organization',
+    targetParam: 'orgId',
+  })
   @ApiOperation({ summary: 'Convert a personal org to a company (staff)' })
   convert(
     @CurrentUser() user: AuthenticatedUser,
@@ -50,6 +55,10 @@ export class AdminOrgsController {
   }
 
   @Post(':orgId/transfer-ownership')
+  @Audit('org.admin_transfer_ownership', {
+    targetType: 'organization',
+    targetParam: 'orgId',
+  })
   @ApiOperation({ summary: 'Transfer company ownership (staff)' })
   transfer(
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -62,6 +71,7 @@ export class AdminOrgsController {
   }
 
   @Post('links')
+  @Audit('org.admin_link', { targetType: 'organization' })
   @ApiOperation({ summary: 'Link a child org under a parent (staff)' })
   link(@CurrentUser() user: AuthenticatedUser, @Body() dto: AdminLinkOrgsDto) {
     return this.organizationsService.adminLinkOrgs(
@@ -72,6 +82,10 @@ export class AdminOrgsController {
   }
 
   @Delete('links/:childOrgId')
+  @Audit('org.admin_unlink', {
+    targetType: 'organization',
+    targetParam: 'childOrgId',
+  })
   @ApiOperation({ summary: 'Unlink a child org from its parent (staff)' })
   unlink(@Param('childOrgId', new ParseUUIDPipe()) childOrgId: string) {
     return this.organizationsService.adminUnlinkOrg(childOrgId);
