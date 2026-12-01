@@ -29,6 +29,7 @@ import {
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller({ path: 'air', version: '1' })
 @ApiBearerAuth('bearerAuth')
@@ -38,6 +39,7 @@ export class AirController {
   constructor(private readonly airService: AirService) {}
 
   @Post('notes')
+  @Audit('note.create', { targetType: 'note', resultId: 'id' })
   async createNote(
     @Body() createAirNoteDto: CreateAirAnnotationDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -56,6 +58,7 @@ export class AirController {
   }
 
   @Patch('notes/:note_id')
+  @Audit('note.update', { targetType: 'note', targetParam: 'note_id' })
   async updateNote(
     @Param('note_id') noteId: number,
     @Body() updateAirNoteDto: UpdateAirAnnotationDto,
@@ -65,6 +68,7 @@ export class AirController {
   }
 
   @Delete('notes/:note_id')
+  @Audit('note.delete', { targetType: 'note', targetParam: 'note_id' })
   async deleteNote(
     @Param('note_id') noteId: number,
     @CurrentUser() user: AuthenticatedUser,

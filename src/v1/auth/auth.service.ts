@@ -14,10 +14,25 @@ import type { AuthenticatedUser } from './authenticated-user';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { AcceptLegalDto } from './dto/accept-legal.dto';
+import { annotateAudit } from '../audit/request-context';
 
 // Accounts on these domains are locked to their corporate identity and may not
 // change their email address (checked against the caller's current email).
 const RESTRICTED_EMAIL_CHANGE_DOMAINS = ['@cropwatch.io', '@cropwatch.co.jp'];
+
+/** The Supabase session id inside an access token we just received from Supabase. */
+function sessionIdOf(accessToken: string | undefined): string | null {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(accessToken?.split('.')[1] ?? '', 'base64url').toString(
+        'utf8',
+      ),
+    ) as { session_id?: unknown };
+    return typeof payload.session_id === 'string' ? payload.session_id : null;
+  } catch {
+    return null;
+  }
+}
 
 type ProfileRow = TableRow<'profiles'>;
 type PreferencesRow = TableRow<'profile_preferences'>;
@@ -91,10 +106,21 @@ export class AuthService {
       });
 
     if (error) {
+      // The audit log names the email that failed (the password is never kept).
+      annotateAudit({
+        actorEmail: email.trim().toLowerCase(),
+        outcome: 'denied',
+        details: { reason: error.message },
+      });
       throw new BadRequestException(error.message);
     }
 
     const session = data.session;
+    annotateAudit({
+      actorUserId: data.user?.id ?? null,
+      actorEmail: data.user?.email?.toLowerCase() ?? email.trim().toLowerCase(),
+      sessionId: session ? sessionIdOf(session.access_token) : null,
+    });
 
     if (!session || !session.access_token) {
       throw new BadRequestException('Failed to obtain access token');
@@ -561,6 +587,20 @@ export class AuthService {
     }
 
     return this.getWhatsNewStatus(user);
+  }
+
+  /**
+   * Ends the caller's session (this device only: other devices stay signed in).
+   * A token that is already invalid counts as signed out.
+   */
+  async logout(authHeader: string | undefined): Promise<void> {
+    const accessToken = this.readBearerToken(authHeader);
+    const { error } = await this.supabaseService
+      .getAdminClient()
+      .auth.admin.signOut(accessToken, 'local');
+    if (error && error.status !== 401 && error.status !== 404) {
+      throw new InternalServerErrorException('Failed to sign out');
+    }
   }
 
   private readBearerToken(authHeader: string | undefined): string {
