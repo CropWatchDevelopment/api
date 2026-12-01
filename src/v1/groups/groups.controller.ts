@@ -36,6 +36,8 @@ import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { CreateGroupDto, GroupDto, GroupNameDto } from './dto/group.dto';
 import { GroupsService, type GroupKind } from './groups.service';
+import { Audit } from '../audit/audit.decorator';
+import { annotateAudit } from '../audit/request-context';
 
 /**
  * The four group routes, shared by /v1/location-groups and /v1/device-groups
@@ -82,6 +84,7 @@ abstract class GroupsControllerBase {
   }
 
   @Post()
+  @Audit('group.create', { resultId: 'id' })
   @ApiOperation({
     summary: 'Create a group',
     description:
@@ -102,10 +105,12 @@ abstract class GroupsControllerBase {
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: CreateGroupDto,
   ): Promise<GroupDto> {
+    annotateAudit({ targetType: `${this.kind}_group` });
     return this.groupsService.create(this.kind, user, body.name, body.org_id);
   }
 
   @Patch(':id')
+  @Audit('group.rename')
   @ApiParam({ name: 'id', description: 'Group id' })
   @ApiOperation({
     summary: 'Rename a group',
@@ -135,10 +140,12 @@ abstract class GroupsControllerBase {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: GroupNameDto,
   ): Promise<GroupDto> {
+    annotateAudit({ targetType: `${this.kind}_group` });
     return this.groupsService.rename(this.kind, user, id, body.name);
   }
 
   @Delete(':id')
+  @Audit('group.delete')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiParam({ name: 'id', description: 'Group id' })
   @ApiOperation({
@@ -160,6 +167,7 @@ abstract class GroupsControllerBase {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseIntPipe) id: number,
   ): Promise<void> {
+    annotateAudit({ targetType: `${this.kind}_group` });
     return this.groupsService.remove(this.kind, user, id);
   }
 }

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Patch,
   Post,
   UseGuards,
@@ -30,6 +31,7 @@ import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 import { UpdateEmailDto } from './dto/update-email.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { AcceptLegalDto } from './dto/accept-legal.dto';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller({ path: 'auth', version: '1' })
 @ApiBearerAuth('bearerAuth')
@@ -76,6 +78,7 @@ export class AuthController {
   }
 
   @Patch('user-profile')
+  @Audit('profile.update', { targetType: 'profile' })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Update the authenticated user profile' })
   @ApiOkResponse({
@@ -111,6 +114,7 @@ export class AuthController {
   }
 
   @Patch('email')
+  @Audit('profile.email_change', { targetType: 'profile' })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Start a verified email change for the authenticated user',
@@ -166,6 +170,7 @@ export class AuthController {
   }
 
   @Patch('preferences')
+  @Audit('profile.preferences_update', { targetType: 'profile' })
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Update the authenticated user preferences' })
   @ApiOkResponse({
@@ -214,6 +219,7 @@ export class AuthController {
   }
 
   @Post('legal-acceptance')
+  @Audit('legal.accept')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary:
@@ -264,6 +270,7 @@ export class AuthController {
   }
 
   @Post('whats-new/seen')
+  @Audit('whats_new.seen')
   @UseGuards(JwtAuthGuard)
   @ApiOperation({
     summary: 'Mark the current "What\'s New" release as seen by the user',
@@ -286,6 +293,7 @@ export class AuthController {
 
   @Throttle({ default: { limit: 2, ttl: 60000 } })
   @Post('login')
+  @Audit('auth.login')
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiOkResponse({
     description: 'Login successful. Returns access token and user data.',
@@ -330,5 +338,20 @@ export class AuthController {
   })
   async login(@Body() body: { email: string; password: string }) {
     return this.authService.loginWithPassword(body.email, body.password);
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(204)
+  @Audit('auth.logout')
+  @ApiOperation({
+    summary: 'Sign out this session (other devices stay signed in)',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Missing or invalid bearer token.',
+    type: ErrorResponseDto,
+  })
+  async logout(@Headers('authorization') authHeader?: string): Promise<void> {
+    await this.authService.logout(authHeader);
   }
 }

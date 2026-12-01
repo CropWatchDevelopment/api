@@ -38,6 +38,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller({ path: 'locations', version: '1' })
 @ApiBearerAuth('bearerAuth')
@@ -47,6 +48,7 @@ export class LocationsController {
   constructor(private readonly locationsService: LocationsService) {}
 
   @Post()
+  @Audit('location.create', { targetType: 'location', resultId: 'location_id' })
   create(
     @Body() createLocationDto: CreateLocationDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -110,6 +112,7 @@ export class LocationsController {
   }
 
   @Patch(':id')
+  @Audit('location.update', { targetType: 'location' })
   update(
     @Param('id') id: string,
     @Body() updateLocationDto: UpdateLocationDto,
@@ -146,6 +149,7 @@ export class LocationsController {
   }
 
   @Delete(':id')
+  @Audit('location.delete', { targetType: 'location' })
   @ApiParam({ name: 'id', description: 'Location id' })
   @ApiOperation({
     summary: 'Delete an empty location',
@@ -172,6 +176,7 @@ export class LocationsController {
   }
 
   @Post(':id/permission')
+  @Audit('location.permission_grant', { targetType: 'location' })
   @ApiParam({
     name: 'id',
     description: 'ID of the location to update permissions for',
@@ -243,6 +248,7 @@ export class LocationsController {
   }
 
   @Patch(':id/permission')
+  @Audit('location.permission_update', { targetType: 'location' })
   @ApiParam({
     name: 'id',
     description: 'ID of the location to update permissions for',
@@ -275,6 +281,7 @@ export class LocationsController {
   }
 
   @Patch(':id/permission-level')
+  @Audit('location.permission_level_update', { targetType: 'location' })
   @ApiParam({
     name: 'id',
     description: 'ID of the location to update permissions for',
@@ -320,6 +327,7 @@ export class LocationsController {
   }
 
   @Delete(':id/permission')
+  @Audit('location.permission_revoke', { targetType: 'location' })
   remove(
     @Param('id') id: number,
     @Query('permission_id') permissionId: number,
