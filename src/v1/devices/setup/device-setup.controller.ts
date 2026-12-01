@@ -6,6 +6,7 @@ import { CurrentUser } from '../../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../../auth/authenticated-user';
 import { DeviceSetupService } from './device-setup.service';
 import { DeviceSetupDto, DeviceSetupLookupDto } from './device-setup.dto';
+import { Audit, NoAudit } from '../../audit/audit.decorator';
 
 /**
  * Guided device setup. Separate from /devices so `setup` never collides with
@@ -19,6 +20,7 @@ export class DeviceSetupController {
   constructor(private readonly deviceSetupService: DeviceSetupService) {}
 
   @Post('lookup')
+  @NoAudit('read-only: checks whether a DevEUI can be set up')
   @HttpCode(200)
   // Bounds DevEUI probing; generous enough for staff installing a batch.
   // blockDuration = ttl, or the counter would reset after the module's 30 s.
@@ -41,6 +43,7 @@ export class DeviceSetupController {
   }
 
   @Post()
+  @Audit('device.setup', { targetType: 'device', resultId: 'dev_eui' })
   // Each setup makes several TTI calls with the shared provisioning key.
   @Throttle({
     default: { ttl: 3_600_000, limit: 60, blockDuration: 3_600_000 },

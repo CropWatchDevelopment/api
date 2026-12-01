@@ -56,6 +56,11 @@ export class SupabaseStrategy extends PassportStrategy(Strategy) {
         ? claims.email.trim().toLowerCase()
         : null;
 
-    return { sub, email, isStaff: isStaffEmail(email) };
+    const sessionId =
+      typeof claims.session_id === 'string' && isUUID(claims.session_id)
+        ? claims.session_id
+        : undefined;
+
+    return { sub, email, isStaff: isStaffEmail(email), sessionId };
   }
 }

@@ -13,4 +13,6 @@ export interface AuthenticatedUser {
    * global read access — computed once at token validation.
    */
   isStaff: boolean;
+  /** Supabase Auth session id (JWT `session_id`), recorded in the audit log. */
+  sessionId?: string;
 }
