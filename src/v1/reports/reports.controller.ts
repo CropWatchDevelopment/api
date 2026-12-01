@@ -28,6 +28,7 @@ import { SaveReportTemplateDto } from './dto/save-report-template.dto';
 import { ReportsService } from './reports.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
+import { Audit } from '../audit/audit.decorator';
 
 @ApiBearerAuth('bearerAuth')
 @ApiSecurity('apiKey')
@@ -92,6 +93,7 @@ export class ReportsController {
     },
   })
   @Get('download/:dev_eui/:reportName')
+  @Audit('report.download', { targetType: 'report', targetParam: 'reportName' })
   download(
     @Param('dev_eui') devEui: string,
     @Param('reportName') reportName: string,
@@ -133,6 +135,7 @@ export class ReportsController {
   })
   @ApiBody({ type: RequestReportRegenerationDto })
   @Post(':id/regenerate')
+  @Audit('report.regenerate', { targetType: 'report_template' })
   requestRegeneration(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: RequestReportRegenerationDto,
@@ -160,6 +163,10 @@ export class ReportsController {
   })
   @ApiBody({ type: SaveReportTemplateDto })
   @Post()
+  @Audit('report_template.create', {
+    targetType: 'report_template',
+    resultId: 'id',
+  })
   create(
     @Body() body: SaveReportTemplateDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -173,6 +180,7 @@ export class ReportsController {
   })
   @ApiBody({ type: SaveReportTemplateDto })
   @Patch(':id')
+  @Audit('report_template.update', { targetType: 'report_template' })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SaveReportTemplateDto,
@@ -188,6 +196,7 @@ export class ReportsController {
     },
   })
   @Delete(':id')
+  @Audit('report_template.delete', { targetType: 'report_template' })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,

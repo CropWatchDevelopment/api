@@ -35,6 +35,7 @@ import { ReplaceDeviceDto } from './dto/replace-device.dto';
 import { CreateDeviceDto } from './dto/create-device.dto';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller({ path: 'devices', version: '1' })
 @ApiBearerAuth('bearerAuth')
@@ -440,6 +441,7 @@ export class DevicesController {
   }
 
   @Post(':dev_eui')
+  @Audit('device.create', { targetType: 'device', targetParam: 'dev_eui' })
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiOperation({
     summary: 'Create a new device for the authenticated user',
@@ -469,6 +471,7 @@ export class DevicesController {
   }
 
   @Post(':dev_eui/replace')
+  @Audit('device.replace', { targetType: 'device', targetParam: 'dev_eui' })
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiOperation({
     summary:
@@ -496,6 +499,7 @@ export class DevicesController {
   }
 
   @Delete(':dev_eui')
+  @Audit('device.delete', { targetType: 'device', targetParam: 'dev_eui' })
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiOperation({
     summary: 'Delete a device and all of its data',
@@ -537,6 +541,10 @@ export class DevicesController {
   }
 
   @Patch(':dev_eui/permission-level')
+  @Audit('device.permission_update', {
+    targetType: 'device',
+    targetParam: 'dev_eui',
+  })
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiOperation({
     summary: 'Update the permission level for a device',
@@ -576,6 +584,7 @@ export class DevicesController {
   }
 
   @Patch(':dev_eui')
+  @Audit('device.update', { targetType: 'device', targetParam: 'dev_eui' })
   @ApiParam({ name: 'dev_eui', description: 'Device dev_eui' })
   @ApiOperation({
     summary: 'Update a device',

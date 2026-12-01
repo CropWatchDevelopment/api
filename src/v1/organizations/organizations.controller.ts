@@ -20,6 +20,7 @@ import {
   UpdateMemberDto,
   UpdateOrgDto,
 } from './dto/organizations.dtos';
+import { Audit } from '../audit/audit.decorator';
 
 @Controller({ path: 'orgs', version: '1' })
 @ApiBearerAuth('bearerAuth')
@@ -38,6 +39,7 @@ export class OrganizationsController {
   }
 
   @Patch(':orgId')
+  @Audit('org.rename', { targetType: 'organization', targetParam: 'orgId' })
   @ApiOperation({ summary: 'Rename the organization (owner only)' })
   renameOrg(
     @CurrentUser() user: AuthenticatedUser,
@@ -48,6 +50,7 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/upgrade')
+  @Audit('org.upgrade', { targetType: 'organization', targetParam: 'orgId' })
   @ApiOperation({ summary: 'Convert a personal org to a company (owner only)' })
   upgradeOrg(
     @CurrentUser() user: AuthenticatedUser,
@@ -68,6 +71,10 @@ export class OrganizationsController {
   }
 
   @Patch(':orgId/members/:userId')
+  @Audit('org.member_update', {
+    targetType: 'org_member',
+    targetParam: 'userId',
+  })
   updateMember(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -78,6 +85,10 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/members/:userId/suspend')
+  @Audit('org.member_suspend', {
+    targetType: 'org_member',
+    targetParam: 'userId',
+  })
   suspendMember(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -87,6 +98,10 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/members/:userId/reinstate')
+  @Audit('org.member_reinstate', {
+    targetType: 'org_member',
+    targetParam: 'userId',
+  })
   reinstateMember(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -96,6 +111,10 @@ export class OrganizationsController {
   }
 
   @Delete(':orgId/members/:userId')
+  @Audit('org.member_remove', {
+    targetType: 'org_member',
+    targetParam: 'userId',
+  })
   @ApiOperation({ summary: 'Remove a member, or leave the organization' })
   removeMember(
     @CurrentUser() user: AuthenticatedUser,
@@ -108,6 +127,7 @@ export class OrganizationsController {
   // --- invites -------------------------------------------------------------
 
   @Post(':orgId/invites')
+  @Audit('org.invite_create', { targetType: 'org_invite', resultId: 'id' })
   createInvite(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -125,6 +145,10 @@ export class OrganizationsController {
   }
 
   @Delete(':orgId/invites/:inviteId')
+  @Audit('org.invite_revoke', {
+    targetType: 'org_invite',
+    targetParam: 'inviteId',
+  })
   revokeInvite(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -134,6 +158,10 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/invites/:inviteId/resend')
+  @Audit('org.invite_resend', {
+    targetType: 'org_invite',
+    targetParam: 'inviteId',
+  })
   resendInvite(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -153,6 +181,10 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/children/requests')
+  @Audit('org.link_request_create', {
+    targetType: 'organization',
+    targetParam: 'orgId',
+  })
   createLinkRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -170,6 +202,10 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/parent-requests/:requestId/accept')
+  @Audit('org.link_request_accept', {
+    targetType: 'org_link_request',
+    targetParam: 'requestId',
+  })
   acceptParentRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -184,6 +220,10 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/parent-requests/:requestId/decline')
+  @Audit('org.link_request_decline', {
+    targetType: 'org_link_request',
+    targetParam: 'requestId',
+  })
   declineParentRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orgId', new ParseUUIDPipe()) orgId: string,
@@ -198,6 +238,10 @@ export class OrganizationsController {
   }
 
   @Delete(':orgId/children/:childId')
+  @Audit('org.unlink_child', {
+    targetType: 'organization',
+    targetParam: 'childId',
+  })
   @ApiOperation({ summary: 'Unlink a child org (parent owner or staff)' })
   unlinkChild(
     @CurrentUser() user: AuthenticatedUser,
