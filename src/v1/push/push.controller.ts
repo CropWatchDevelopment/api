@@ -28,6 +28,7 @@ import {
 } from './push.service';
 import { RefreshPushTokenDto } from './dto/refresh-push-token.dto';
 import { RegisterPushTokenDto } from './dto/register-push-token.dto';
+import { Audit, NoAudit } from '../audit/audit.decorator';
 
 const DEVICE_ID_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -37,6 +38,7 @@ export class PushController {
   constructor(private readonly pushService: PushService) {}
 
   @Post('tokens')
+  @Audit('push.register')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
@@ -55,6 +57,7 @@ export class PushController {
   }
 
   @Post('tokens/refresh')
+  @NoAudit('heartbeat: refreshes last_seen_at of an existing registration')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
@@ -76,6 +79,7 @@ export class PushController {
   }
 
   @Delete('tokens/:id')
+  @Audit('push.remove_device', { targetType: 'push_registration' })
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -95,6 +99,7 @@ export class PushController {
   }
 
   @Delete('tokens')
+  @Audit('push.unregister')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)

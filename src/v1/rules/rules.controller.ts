@@ -30,6 +30,7 @@ import { SaveRuleTemplateDto } from './dto/save-rule-template.dto';
 import { RulesService } from './rules.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
+import { Audit } from '../audit/audit.decorator';
 
 @ApiBearerAuth('bearerAuth')
 @ApiSecurity('apiKey')
@@ -179,6 +180,7 @@ export class RulesController {
   })
   @ApiBody({ type: SaveRuleTemplateDto })
   @Post()
+  @Audit('rule.create', { targetType: 'rule', resultId: 'id' })
   create(
     @Body() body: SaveRuleTemplateDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -192,6 +194,7 @@ export class RulesController {
   })
   @ApiBody({ type: SaveRuleTemplateDto })
   @Patch(':id')
+  @Audit('rule.update', { targetType: 'rule' })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SaveRuleTemplateDto,
@@ -207,6 +210,7 @@ export class RulesController {
   })
   @HttpCode(200)
   @Post(':id/start')
+  @Audit('rule.start', { targetType: 'rule' })
   start(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -221,6 +225,7 @@ export class RulesController {
   })
   @HttpCode(200)
   @Post(':id/pause')
+  @Audit('rule.pause', { targetType: 'rule' })
   pause(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -241,6 +246,7 @@ export class RulesController {
     required: false,
   })
   @Delete(':id')
+  @Audit('rule.delete', { targetType: 'rule' })
   remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,

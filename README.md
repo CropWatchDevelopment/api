@@ -1,12 +1,22 @@
 # CropWatch API
 
-[![API CI Gate](https://github.com/CropWatchDevelopment/api/actions/workflows/ci.yml/badge.svg)](https://github.com/CropWatchDevelopment/api/actions/workflows/ci.yml)
-[![Security](https://github.com/CropWatchDevelopment/api/actions/workflows/security.yml/badge.svg)](https://github.com/CropWatchDevelopment/api/actions/workflows/security.yml)
-[![Vulnerabilities](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCropWatchDevelopment%2Fapi%2Fbadges%2Fsnyk.json&logo=snyk)](https://github.com/CropWatchDevelopment/api/actions/workflows/security.yml)
-[![Snyk security](https://snyk.io/test/github/CropWatchDevelopment/api/badge.svg)](https://snyk.io/test/github/CropWatchDevelopment/api)
+## Code Cleanliness
+
 [![Maintainability](https://qlty.sh/gh/CropWatchDevelopment/projects/api/maintainability.svg)](https://qlty.sh/gh/CropWatchDevelopment/projects/api)
+
 [![Code Coverage](https://qlty.sh/gh/CropWatchDevelopment/projects/api/coverage.svg)](https://qlty.sh/gh/CropWatchDevelopment/projects/api)
 
+[![API CI Gate](https://github.com/CropWatchDevelopment/api/actions/workflows/ci.yml/badge.svg)](https://github.com/CropWatchDevelopment/api/actions/workflows/ci.yml)
+
+## Code Security
+
+[![Security](https://github.com/CropWatchDevelopment/api/actions/workflows/security.yml/badge.svg)](https://github.com/CropWatchDevelopment/api/actions/workflows/security.yml)
+
+[![Vulnerabilities](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FCropWatchDevelopment%2Fapi%2Fbadges%2Fsnyk.json&logo=snyk)](https://github.com/CropWatchDevelopment/api/actions/workflows/security.yml)
+
+[![Snyk security](https://snyk.io/test/github/CropWatchDevelopment/api/badge.svg)](https://snyk.io/test/github/CropWatchDevelopment/api)
+
+# About
 This is the backend behind [app.cropwatch.io](https://app.cropwatch.io). It serves sensor data from CropWatch's LoRaWAN devices (air, soil, water, traffic counters and relays), manages locations, gateways, alert rules and reports, and handles accounts, organizations and Stripe billing. It also receives webhooks from LINE, The Things Industries and Stripe, and runs an MCP server so AI assistants can read a user's devices with that user's permissions.
 
 It's a NestJS 11 app written in TypeScript, with Supabase (Postgres and auth) as the data store.
@@ -37,6 +47,7 @@ Settings come from a `.env` file in the repo root. There's no `.env.example` yet
 | The Things Industries            | `PRIVATE_TTI_API_KEY`, `PRIVATE_TTI_BASE_URL`, `PRIVATE_TTI_IDENTITY_BASE_URL`, `PRIVATE_TTI_CLUSTER_BASE_URLS`, `PRIVATE_TTI_DEFAULT_APPLICATION_ID`, `PRIVATE_TTI_REQUEST_TIMEOUT_MS`, `PRIVATE_TTI_WEBHOOK_TOKEN` |
 | Stripe                           | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_DEVICE_PRICE_ID`, `STRIPE_CHECKOUT_SUCCESS_URL`, `STRIPE_CHECKOUT_CANCEL_URL`, `STRIPE_BILLING_RETURN_URL`                                                     |
 | LINE                             | `LINE_CHANNEL_ID`, `LINE_CHANNEL_SECRET`                                                                                                                                                                             |
+| Audit log                        | `PRIVATE_CW_FORWARD_KEY` (shared with the web app; without it, web-app actions are recorded with Vercel's address instead of the browser's — see [docs/audit-log.md](docs/audit-log.md)) |
 | Other                            | `APP_PUBLIC_URL`, `PORT`, `ORGS_ENABLED`, `ORG_OVERLAY_DISABLED`, `COMMIT_SHA`                                                                                                                                       |
 
 Only Supabase is needed to boot. A missing integration fails at the point of use: the LINE webhook rejects requests without `LINE_CHANNEL_SECRET`, for example, and email returns "Email delivery is not configured" without SMTP settings. For email, use Gmail: `smtp.gmail.com`, port 465, and an App Password for the sending mailbox (the same setup as Supabase Auth and the alert service).
