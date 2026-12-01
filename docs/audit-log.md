@@ -113,3 +113,9 @@ GET /v1/admin/audit/row-changes?table_name=cw_report_template_alert_points&templ
 GET /v1/admin/audit/requests/<request_id>
 → report_template.update by <email>, client web, IP …, at …
 ```
+
+## Turning it on
+
+1. Run `supabase/updates/045_audit_log.sql` in the SQL editor. It waits at most 5 seconds for each table lock and otherwise rolls back; if it does, run it again.
+2. Run `supabase/updates/045_audit_log_smoke_test.sql`. It writes as the API would, checks what was recorded, and undoes everything by ending with an error: `AUDIT SMOKE TEST PASSED (N checks)` is the good result.
+3. Set `PRIVATE_CW_FORWARD_KEY` to the same random value (`openssl rand -base64 32`) on the API and web app Vercel projects, then deploy both.

@@ -50,14 +50,19 @@
 -- Failure policy: a bug in the row trigger raises a WARNING (Postgres log) and
 -- lets the business write proceed — auditing must never break the product.
 --
--- Re-runnable: CREATE ... IF NOT EXISTS / CREATE OR REPLACE, triggers are
--- dropped and re-created by audit.track(), cron.schedule updates jobs by name,
--- the auth backfill skips rows already copied.
+-- Re-runnable: CREATE ... IF NOT EXISTS / CREATE OR REPLACE (triggers too),
+-- cron.schedule updates jobs by name, the auth backfill skips rows already copied.
+--
+-- Locks: CREATE OR REPLACE TRIGGER takes SHARE ROW EXCLUSIVE (blocks writes, not
+-- reads) on each table until COMMIT, about a second. lock_timeout makes the
+-- whole file roll back instead of queueing traffic behind a long transaction;
+-- if it does, just run it again.
 --
 -- After running: patch database.types.ts (api) with the four public functions.
 -- =============================================================================
 
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 
 CREATE SCHEMA IF NOT EXISTS audit;
 REVOKE ALL ON SCHEMA audit FROM PUBLIC, anon, authenticated, service_role;
@@ -200,18 +205,14 @@ BEGIN
         USING ERRCODE = 'insufficient_privilege';
 END $$;
 
-DROP TRIGGER IF EXISTS audit_guard_append_only ON audit.events;
-CREATE TRIGGER audit_guard_append_only BEFORE UPDATE OR DELETE ON audit.events
+CREATE OR REPLACE TRIGGER audit_guard_append_only BEFORE UPDATE OR DELETE ON audit.events
     FOR EACH ROW EXECUTE FUNCTION audit.guard_append_only();
-DROP TRIGGER IF EXISTS audit_guard_no_truncate ON audit.events;
-CREATE TRIGGER audit_guard_no_truncate BEFORE TRUNCATE ON audit.events
+CREATE OR REPLACE TRIGGER audit_guard_no_truncate BEFORE TRUNCATE ON audit.events
     FOR EACH STATEMENT EXECUTE FUNCTION audit.guard_no_truncate();
 
-DROP TRIGGER IF EXISTS audit_guard_append_only ON audit.row_changes;
-CREATE TRIGGER audit_guard_append_only BEFORE UPDATE OR DELETE ON audit.row_changes
+CREATE OR REPLACE TRIGGER audit_guard_append_only BEFORE UPDATE OR DELETE ON audit.row_changes
     FOR EACH ROW EXECUTE FUNCTION audit.guard_append_only();
-DROP TRIGGER IF EXISTS audit_guard_no_truncate ON audit.row_changes;
-CREATE TRIGGER audit_guard_no_truncate BEFORE TRUNCATE ON audit.row_changes
+CREATE OR REPLACE TRIGGER audit_guard_no_truncate BEFORE TRUNCATE ON audit.row_changes
     FOR EACH STATEMENT EXECUTE FUNCTION audit.guard_no_truncate();
 
 -- -----------------------------------------------------------------------------
@@ -343,9 +344,10 @@ BEGIN
     IF p_update_of IS NOT NULL THEN
         v_update := 'UPDATE OF ' || (SELECT string_agg(quote_ident(c), ', ') FROM unnest(p_update_of) AS c);
     END IF;
-    EXECUTE format('DROP TRIGGER IF EXISTS audit_row_change ON %s', p_table);
+    -- OR REPLACE, not DROP + CREATE: DROP TRIGGER takes ACCESS EXCLUSIVE and
+    -- would stall every read of the table until COMMIT.
     EXECUTE format(
-        'CREATE TRIGGER audit_row_change AFTER INSERT OR DELETE OR %s ON %s '
+        'CREATE OR REPLACE TRIGGER audit_row_change AFTER INSERT OR DELETE OR %s ON %s '
         'FOR EACH ROW EXECUTE FUNCTION audit.log_row_change(%L, %L)',
         v_update, p_table, p_ignore, p_secret);
 END $$;
@@ -406,7 +408,8 @@ SELECT audit.track('public.legal_document_versions');
 
 -- -----------------------------------------------------------------------------
 -- Copy Supabase Auth's own record (auth.audit_log_entries) into audit.events.
--- token_revoked is skipped (it accompanies every refresh). Idempotent: the
+-- token_revoked is skipped (it accompanies every refresh), and so is anything
+-- older than the retention (prune would delete it the same night). Idempotent: the
 -- watermark re-reads a 10-minute overlap and the unique (source, source_ref)
 -- index drops rows already copied. Runs every 5 minutes from pg_cron, never as
 -- a trigger on the auth schema, so it can never break sign-in.
@@ -423,7 +426,7 @@ BEGIN
     WITH batch AS (
         SELECT e.id, e.created_at, e.ip_address, e.payload::jsonb AS p
           FROM auth.audit_log_entries e
-         WHERE e.created_at > v_since
+         WHERE e.created_at > GREATEST(v_since, now() - audit.retention())
            AND COALESCE(e.payload ->> 'action', '') <> 'token_revoked'
          ORDER BY e.created_at
          LIMIT p_limit
@@ -600,7 +603,7 @@ GRANT EXECUTE ON FUNCTION public.audit_search_row_changes(jsonb, timestamptz, bi
 COMMIT;
 
 -- -----------------------------------------------------------------------------
--- Backfill Supabase Auth history (since 2023, ~60k rows, a few seconds), then
+-- Backfill Supabase Auth history (last 3 years, ~57k rows, a few seconds), then
 -- schedule the jobs. Separate from the transaction above so a slow backfill
 -- never holds the trigger DDL. Re-running copies nothing new.
 -- -----------------------------------------------------------------------------
