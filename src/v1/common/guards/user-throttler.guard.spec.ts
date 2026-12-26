@@ -92,6 +92,13 @@ describe('UserThrottlerGuard.getTracker', () => {
     );
   });
 
+  it('marks CropWatch staff, by the role only the server can set', async () => {
+    const staff = accessToken({ app_metadata: { role: 'staff' } });
+    const claimed = accessToken({ user_metadata: { role: 'staff' } });
+    await expect(track(`Bearer ${staff}`)).resolves.toBe(`staff:${USER}`);
+    await expect(track(`Bearer ${claimed}`)).resolves.toBe(`user:${USER}`);
+  });
+
   it.each([
     ['a made-up token', () => 'abc.def.ghi'],
     ['another signing key', () => accessToken({}, { secret: 'not-ours' })],
