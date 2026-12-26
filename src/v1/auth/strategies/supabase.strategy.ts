@@ -3,8 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
-import { isStaffEmail } from '../../common/owner-filter.helper';
-import type { AuthenticatedUser } from '../authenticated-user';
+import { hasStaffRole, type AuthenticatedUser } from '../authenticated-user';
 
 @Injectable()
 export class SupabaseStrategy extends PassportStrategy(Strategy) {
@@ -61,6 +60,11 @@ export class SupabaseStrategy extends PassportStrategy(Strategy) {
         ? claims.session_id
         : undefined;
 
-    return { sub, email, isStaff: isStaffEmail(email), sessionId };
+    return {
+      sub,
+      email,
+      isStaff: hasStaffRole(claims.app_metadata),
+      sessionId,
+    };
   }
 }

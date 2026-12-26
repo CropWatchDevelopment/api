@@ -111,8 +111,7 @@ SQL script is [`runbook.md`](./runbook.md)**. Background docs: [`security-review
         API deployments.
 
 ## Accepted risks / future work
-- Staff bypass stays email-suffix (`endsWith('@cropwatch.io')`), centralized
-  in `supabase-token.helper.ts`; future: server-set `app_metadata.role`
-  claim.
+- Staff access moved from the email address to the `app_metadata.role` claim in
+  2026-12 ([`permission-model.md`](./permission-model.md#staff-accounts)).
 - Old DTO types (`RuleDto` etc.) remain in CropWatch `api.dtos.ts` where
   still referenced by display interfaces; prune opportunistically.

@@ -103,6 +103,7 @@ describe('AuditService.recordHttp', () => {
       annotation: {
         actorUserId: 'u-9',
         actorEmail: 'kevin@cropwatch.io',
+        actorIsStaff: true,
         sessionId: 's-9',
       },
     });
@@ -126,6 +127,24 @@ describe('AuditService.recordHttp', () => {
       details: {
         body: { email: 'kevin@cropwatch.io', password: '[redacted]' },
       },
+    });
+  });
+
+  it('does not call someone staff for the email address they typed', async () => {
+    const { service, rpc } = setup();
+    await service.recordHttp({
+      context: fakeRequestContext({
+        annotation: { actorEmail: 'made-up@cropwatch.io', outcome: 'denied' },
+      }),
+      req: request({ method: 'POST', params: {}, body: {} }),
+      meta: { action: 'auth.login' },
+      outcome: 'failed',
+      statusCode: 400,
+    });
+    expect(eventOf(rpc)).toMatchObject({
+      actor_type: 'user',
+      actor_email: 'made-up@cropwatch.io',
+      outcome: 'denied',
     });
   });
 

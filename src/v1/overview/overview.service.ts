@@ -126,7 +126,7 @@ function toGroups(groups: RpcGroup[]): OverviewAttentionGroupDto[] {
 
 /**
  * Maps the cw_overview payload to the API shape. Staff note authors are
- * hidden from customers (only @cropwatch.io callers may see staff).
+ * hidden from customers (only staff callers may see staff).
  */
 export function toOverviewDto(
   rpc: OverviewRpcResult,

@@ -6,7 +6,6 @@ import {
 import type { Request } from 'express';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { AccessService } from '../common/authz/access.service';
-import { isStaffEmail } from '../common/owner-filter.helper';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import type { Json } from '../../../database.types';
 import type { AuditMetadata } from './audit.decorator';
@@ -158,7 +157,7 @@ export class AuditService {
     const actorType =
       meta?.actorType ??
       (actorUserId || actorEmail
-        ? (user?.isStaff ?? isStaffEmail(actorEmail))
+        ? (user?.isStaff ?? note.actorIsStaff)
           ? 'staff'
           : 'user'
         : 'anonymous');
