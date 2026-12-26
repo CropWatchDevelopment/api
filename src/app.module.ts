@@ -42,9 +42,10 @@ import { AuditModule } from './v1/audit/audit.module';
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'static'),
     }),
-    // Limits are keyed per user (bearer token) by UserThrottlerGuard, not per
-    // IP — the web app's SSR fans out many requests from a shared pool of Vercel
-    // egress IPs, so an IP-keyed limit would throttle everyone at once.
+    // UserThrottlerGuard counts per signed-in user (all their sessions
+    // together), and per client address when nobody is signed in. Not per
+    // address for everyone: the web app's SSR fans out many requests from a
+    // shared pool of Vercel egress IPs, so that would throttle everyone at once.
     // NOTE: the default store is in-memory and per-instance; on Vercel the
     // effective limit is (limit x concurrent instances) and blocks don't
     // propagate. For hard, distributed enforcement use the Vercel WAF / a shared

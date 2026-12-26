@@ -8,7 +8,6 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from './guards/jwt.auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthenticatedUser } from './authenticated-user';
@@ -32,6 +31,7 @@ import { UpdateEmailDto } from './dto/update-email.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { AcceptLegalDto } from './dto/accept-legal.dto';
 import { Audit } from '../audit/audit.decorator';
+import { LimitPerClient } from '../common/guards/user-throttler.guard';
 
 @Controller({ path: 'auth', version: '1' })
 @ApiBearerAuth('bearerAuth')
@@ -291,7 +291,7 @@ export class AuthController {
     return this.authService.markWhatsNewSeen(user);
   }
 
-  @Throttle({ default: { limit: 2, ttl: 60000 } })
+  @LimitPerClient(2)
   @Post('login')
   @Audit('auth.login')
   @ApiOperation({ summary: 'Login with email and password' })

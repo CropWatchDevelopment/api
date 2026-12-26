@@ -7,24 +7,23 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import {
   AccountRemovalService,
   type AccountRemovalChallenge,
 } from './account-removal.service';
 import { RequestAccountRemovalDto } from './dto/request-account-removal.dto';
 import { Audit } from '../audit/audit.decorator';
+import { LimitPerClient } from '../common/guards/user-throttler.guard';
 
-// Public, unauthenticated endpoints. Anonymous callers are IP-keyed by
-// UserThrottlerGuard (trust proxy is pinned in main.ts), so these tight
-// per-route limits track the real client, not Vercel's shared egress —
-// provided the browser calls the API directly rather than via SSR.
+// Public, unauthenticated endpoints, so these tight limits count per client
+// address (LimitPerClient): the browser's own, also when the web app's server
+// makes the call for it.
 @ApiTags('account-removal')
 @Controller({ path: 'account-removal', version: '1' })
 export class AccountRemovalController {
   constructor(private readonly accountRemovalService: AccountRemovalService) {}
 
-  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @LimitPerClient(10)
   @Get('challenge')
   @ApiOperation({
     summary: 'Issue a human-verification math challenge (public)',
@@ -33,7 +32,7 @@ export class AccountRemovalController {
     return this.accountRemovalService.createChallenge();
   }
 
-  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @LimitPerClient(3)
   @Post('request')
   @Audit('account.removal_request')
   @HttpCode(HttpStatus.ACCEPTED)
