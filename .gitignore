@@ -64,10 +64,11 @@ pids
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-# Local-only ops artifacts: gateway ownership mapping and its seed script
-# (customer emails and user ids; already applied to prod 2026-10-06)
-supabase/ops/2026-10-05_gateway_device_owners.json
-supabase/ops/2026-10-05_gateway_device_owners.ts
-supabase/ops/2026-10-06_seed_gateway_owners.sql
+# One-off ops files (data conversions, seeds, rosters, ownership mappings). They
+# hold customer emails and ids and this repo is public, so everything here stays
+# local, whatever it is called. To share a script with no customer data in it:
+# git add -f <file>
+/supabase/ops/*
+
 # LibreOffice lock files
 .~lock.*#

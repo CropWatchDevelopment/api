@@ -1,47 +1,95 @@
-import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import {
+  InjectThrottlerOptions,
+  InjectThrottlerStorage,
+  normalizeIp,
+  Throttle,
+  ThrottlerGuard,
+  type ThrottlerModuleOptions,
+  type ThrottlerStorage,
+} from '@nestjs/throttler';
 import type { Request } from 'express';
+import { getRequestContext } from '../../audit/request-context';
+import { supabaseJwtOptions } from '../../auth/strategies/supabase.strategy';
 
 /**
- * Rate-limit tracker keyed per authenticated user instead of per IP.
+ * Counts a request against its client address. That is the browser's for calls
+ * the web app makes from its server (proven by PRIVATE_CW_FORWARD_KEY), otherwise
+ * `req.ip`, which is authentic because main.ts trusts a single proxy hop.
+ * normalizeIp counts an IPv6 client's whole /64 as one, since the client can
+ * use any address in it.
+ */
+function trackByClient(req: { ip?: string }): string {
+  const ip = getRequestContext()?.ip ?? req.ip;
+  return ip ? `ip:${normalizeIp(ip)}` : 'ip:unknown';
+}
+
+/**
+ * A limit of its own for a public route: `perMinute` requests a minute for each
+ * client address. A token makes no difference, because nobody is signed in there.
+ * The block lasts as long as the window; a shorter one would start the count over
+ * before the minute is up.
+ */
+export const LimitPerClient = (perMinute: number) =>
+  Throttle({
+    default: {
+      limit: perMinute,
+      ttl: 60_000,
+      blockDuration: 60_000,
+      getTracker: trackByClient,
+    },
+  });
+
+/**
+ * Applies the rate limits per signed-in user, or per client address when nobody
+ * is signed in.
  *
- * Why: the web app renders server-side on Vercel, so *every* user's SSR
- * requests egress from a small shared pool of Vercel IPs. A per-IP limit tight
- * enough to catch abuse would throttle the whole app's SSR for everyone. Keying
- * on the bearer token gives each user their own bucket, isolated from other
- * users' traffic and from the shared egress IP.
+ * Why not per address for everyone: the web app renders server-side on Vercel,
+ * so many users' requests share a small pool of addresses, and a limit tight
+ * enough to catch abuse would throttle all of them at once.
  *
- * We key on a hash of the raw token (not the decoded `sub`) so that:
- *  - an attacker cannot burn a victim's bucket by forging a token carrying the
- *    victim's `sub` — they would need the victim's actual signed token, which
- *    the guard never sees; and
- *  - the token is never stored as a plaintext key in the throttler store.
- *
- * Requests without a bearer token (the landing page; webhooks, which are
- * `@SkipThrottle`-d; login, which has its own tighter `@Throttle`) fall back to
- * the client IP — now authentic because `trust proxy` is pinned to a single hop
- * in main.ts, so `req.ip` is the address Vercel appended rather than a spoofable
- * left-most X-Forwarded-For entry.
+ * This guard runs before JwtAuthGuard, so it verifies the token itself, with the
+ * same settings. A request without a valid token counts against its client
+ * address. All sessions of one user count together.
  */
 @Injectable()
 export class UserThrottlerGuard extends ThrottlerGuard {
+  private readonly jwt = new JwtService();
+  private readonly verifyOptions: ReturnType<typeof supabaseJwtOptions>;
+
+  constructor(
+    @InjectThrottlerOptions() options: ThrottlerModuleOptions,
+    @InjectThrottlerStorage() storageService: ThrottlerStorage,
+    reflector: Reflector,
+    configService: ConfigService,
+  ) {
+    super(options, storageService, reflector);
+    this.verifyOptions = supabaseJwtOptions(configService);
+  }
+
   protected getTracker(req: Request): Promise<string> {
-    const authHeader = req.headers.authorization;
-    if (typeof authHeader === 'string') {
-      // The token is the first run of non-space characters after the scheme:
-      // the same token passport-jwt authenticates, so trailing junk can't open
-      // a fresh bucket for it. `\s` and `\S` never overlap, so this is linear;
-      // the old `\s+(.+)$` was quadratic on long runs of spaces.
-      const match = /^Bearer\s+(\S+)/i.exec(authHeader.trim());
-      if (match) {
-        const digest = createHash('sha256').update(match[1]).digest('hex');
-        return Promise.resolve(`user:${digest}`);
-      }
+    const userId = this.verifiedUserId(req.headers.authorization);
+    return Promise.resolve(userId ? `user:${userId}` : trackByClient(req));
+  }
+
+  /** The user a bearer token was issued to, or null unless it verifies. */
+  private verifiedUserId(authHeader: string | undefined): string | null {
+    // The token is the first run of non-space characters after the scheme, the
+    // same one passport-jwt authenticates. `\s` and `\S` never overlap, so this
+    // is linear; the old `\s+(.+)$` was quadratic on long runs of spaces.
+    const token = /^Bearer\s+(\S+)/i.exec(authHeader?.trim() ?? '')?.[1];
+    if (!token) return null;
+    try {
+      const { sub } = this.jwt.verify<{ sub?: unknown }>(
+        token,
+        this.verifyOptions,
+      );
+      return typeof sub === 'string' && sub ? sub : null;
+    } catch {
+      return null;
     }
-    const ip = req.ip;
-    return Promise.resolve(
-      typeof ip === 'string' && ip.length > 0 ? `ip:${ip}` : 'ip:unknown',
-    );
   }
 }
