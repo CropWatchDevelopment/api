@@ -10,7 +10,7 @@ This file is the LLM-oriented contract for the API. It is intended to be loaded 
 - **Versioning:** URI versioning is enabled with default version `1`. All HTTP routes are served under `/v1/<resource>` (e.g. `GET /v1/devices`).
 - **Auth:** Supabase JWT bearer tokens. Obtain via `POST /v1/auth/login`. Send as `Authorization: Bearer <access_token>` on every protected request.
 - **API key header:** Swagger advertises an `x-api-key` security scheme. The repo does not enforce it inside Nest — if a deployment requires it, enforcement happens at the edge/proxy.
-- **Throttling:** Global `ThrottlerGuard` is installed. `POST /v1/auth/login` is additionally throttled to 2 requests/minute.
+- **Throttling:** 120 requests per 10 seconds and 600 per minute, counted per signed-in user (all sessions together), or per client address without a valid token. `POST /v1/auth/login` allows 2 per minute per client address. Over the limit returns `429`.
 - **Validation:** Global `ValidationPipe` with `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`. Sending unknown fields returns `400`.
 - **CORS:** Enabled for all origins.
 - **Default port:** `3000` (override with `PORT` env var).
@@ -259,7 +259,7 @@ supabase/                # local Supabase project config + SQL migrations
 ## Operational notes
 
 - Routes are logged per-request to the Nest logger as `<ip> - <url> - <method> - <status>`.
-- `trust proxy` is enabled, so `req.ip` and rate limiting respect `X-Forwarded-For`.
+- `trust proxy` is 1 (Vercel's proxy), so `req.ip` is the client address Vercel reports. Rate limits use it, or the browser address the web app forwards (`docs/audit-log.md`).
 - CSRF is wired (`csrf-csrf`) but not currently applied to a route group; treat it as not-yet-enforced.
 - Helmet CSP is configured for the Swagger UI assets only — frontends consuming the API should have their own CSP.
 - The `version` field shown in Swagger is the current git commit hash (`getCommit()` in `src/utils/gitCommit.ts`), useful for confirming what's deployed.

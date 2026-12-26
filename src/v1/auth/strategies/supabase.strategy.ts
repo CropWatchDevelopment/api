@@ -5,32 +5,44 @@ import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
 import { hasStaffRole, type AuthenticatedUser } from '../authenticated-user';
 
+/**
+ * How an access token is verified. Authentication (below) and the rate limiter
+ * (UserThrottlerGuard) share this, so both accept exactly the same tokens.
+ */
+export function supabaseJwtOptions(configService: ConfigService) {
+  const secret = configService.get<string>('PRIVATE_SUPABASE_JWT_SECRET');
+  if (!secret) {
+    throw new Error('PRIVATE_SUPABASE_JWT_SECRET is not configured');
+  }
+  const supabaseUrl = configService.get<string>('PRIVATE_SUPABASE_URL');
+  if (!supabaseUrl) {
+    throw new Error('PRIVATE_SUPABASE_URL is not configured');
+  }
+  return {
+    secret,
+    // Pin verification to exactly the tokens Supabase GoTrue issues for this
+    // project. Without these, any HS* token signed with the shared secret —
+    // whatever its issuer or audience — would be accepted (the project's own
+    // anon/service_role keys are not JWTs under the new sb_ format, but a
+    // token minted elsewhere with the same secret would otherwise pass).
+    // NOTE: Supabase currently signs user tokens with HS256 (symmetric). If the
+    // project later moves to asymmetric JWT signing keys, swap the secret for a
+    // JWKS key provider here and in both users, and update `algorithms`.
+    algorithms: ['HS256' as const],
+    issuer: `${supabaseUrl.replace(/\/+$/, '')}/auth/v1`,
+    audience: 'authenticated',
+  };
+}
+
 @Injectable()
 export class SupabaseStrategy extends PassportStrategy(Strategy) {
   public constructor(configService: ConfigService) {
-    const secret = configService.get<string>('PRIVATE_SUPABASE_JWT_SECRET');
-    if (!secret) {
-      throw new Error('PRIVATE_SUPABASE_JWT_SECRET is not configured');
-    }
-    const supabaseUrl = configService.get<string>('PRIVATE_SUPABASE_URL');
-    if (!supabaseUrl) {
-      throw new Error('PRIVATE_SUPABASE_URL is not configured');
-    }
+    const { secret, ...verifyOptions } = supabaseJwtOptions(configService);
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: secret,
-      // Pin verification to exactly the tokens Supabase GoTrue issues for this
-      // project. Without these, any HS* token signed with the shared secret —
-      // whatever its issuer or audience — would be accepted (the project's own
-      // anon/service_role keys are not JWTs under the new sb_ format, but a
-      // token minted elsewhere with the same secret would otherwise pass).
-      // NOTE: Supabase currently signs user tokens with HS256 (symmetric). If the
-      // project later moves to asymmetric JWT signing keys, swap `secretOrKey`
-      // for a JWKS `secretOrKeyProvider` and update `algorithms` accordingly.
-      algorithms: ['HS256'],
-      issuer: `${supabaseUrl.replace(/\/+$/, '')}/auth/v1`,
-      audience: 'authenticated',
+      ...verifyOptions,
     });
   }
 

@@ -91,6 +91,8 @@ The web app calls the API from its own server, so `req.ip` would be a Vercel add
 
 Without a matching key the forwarded address and user agent are ignored, so nobody else can plant an address in the log. The Android app and the widget send `x-cw-client: android` / `widget`, and their real address is `req.ip`.
 
+Rate limits for requests without a signed-in user (login, invite preview, account removal) count per this same address (`LimitPerClient` in `src/v1/common/guards/user-throttler.guard.ts`).
+
 Every API response carries `x-request-id`. Quote it to find the request in the log.
 
 ## Reading the log
