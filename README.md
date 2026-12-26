@@ -81,6 +81,8 @@ These counts are in the database (`supabase/updates/051_api_call_allowance.sql`)
 - `count`: counts, and refuses nobody
 - `on`: refuses a user with no calls left
 
+`supabase/updates/052_api_calls_per_day.sql` also keeps the calls of each day. Staff see them on the Users tab of the Admin page.
+
 On Vercel a changed setting takes effect with the next deployment. If the database doesn't answer, calls go through and are counted later.
 
 Over any limit the API answers `429`.
@@ -92,7 +94,7 @@ Features live under `src/v1/<feature>/`, each with a module, controller, service
 - Sensor data: `air`, `soil`, `water`, `traffic`, `relay`
 - Places and hardware: `locations`, `devices` (including `devices/setup`), `gateway`, `dashboard`
 - Alerts and reporting: `rules`, `reports`, `push`, `line`
-- Accounts and billing: `auth`, `organizations`, `payments`, `account-removal`
+- Accounts and billing: `auth`, `organizations`, `payments`, `account-removal`, `admin-users` (the staff's list of accounts)
 - Integrations: `tti` (device provisioning), `mcp`
 
 Shared code sits in `src/v1/common`. That includes `common/authz`, which scopes queries to what the signed-in user may see, and the mail service. The Supabase client is in `src/supabase`.
