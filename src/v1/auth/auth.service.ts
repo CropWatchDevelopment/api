@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../supabase/supabase.service';
 import type { TableRow } from '../types/supabase';
-import type { AuthenticatedUser } from './authenticated-user';
+import { hasStaffRole, type AuthenticatedUser } from './authenticated-user';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { AcceptLegalDto } from './dto/accept-legal.dto';
@@ -119,6 +119,7 @@ export class AuthService {
     annotateAudit({
       actorUserId: data.user?.id ?? null,
       actorEmail: data.user?.email?.toLowerCase() ?? email.trim().toLowerCase(),
+      actorIsStaff: hasStaffRole(data.user?.app_metadata),
       sessionId: session ? sessionIdOf(session.access_token) : null,
     });
 

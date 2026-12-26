@@ -18,6 +18,7 @@ It exists because of a real gap. On 2026-11-24 two report templates lost their a
 | Requests the API refused (401, 403, 429) on routes that change things | |
 | Sign-up, password reset, logout and token refresh, which go straight to Supabase Auth and never through the API | |
 | Every row change made outside the API: SQL scripts, the onboarding tool, the alert service, CW-Reports | |
+| Granting and revoking the [staff role](permission-model.md#staff-accounts) (`staff.grant`, `staff.revoke`) | |
 
 ## How it works
 

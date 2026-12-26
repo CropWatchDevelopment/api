@@ -126,8 +126,28 @@ describe('AuthService', () => {
       expect(context.annotation).toMatchObject({
         actorUserId: 'user-1',
         actorEmail: 'op@farm.jp',
+        actorIsStaff: false,
         sessionId: 'c0ffee00-0000-4000-8000-000000000001',
       });
+    });
+
+    it('records a login as staff only for the staff role', async () => {
+      const loginAs = async (app_metadata: Record<string, unknown>) => {
+        mockSignIn.mockResolvedValue({
+          data: {
+            user: { id: 'user-1', email: 'ops@cropwatch.io', app_metadata },
+            session: { access_token: 't', expires_in: 3600, expires_at: 1 },
+          },
+          error: null,
+        });
+        const context = fakeRequestContext();
+        await runWithRequestContext(context, () =>
+          service.loginWithPassword('ops@cropwatch.io', 'StrongPassword123!'),
+        );
+        return context.annotation.actorIsStaff;
+      };
+      await expect(loginAs({ role: 'staff' })).resolves.toBe(true);
+      await expect(loginAs({ provider: 'email' })).resolves.toBe(false);
     });
 
     it('records a failed login as denied with the email tried', async () => {

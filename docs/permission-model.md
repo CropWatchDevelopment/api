@@ -8,9 +8,9 @@
   **Disabled**), so device visibility is opt-in per device.
 - **Owner** is *implicit*, not a level: `cw_locations.owner_id` /
   `cw_devices.user_id`. The owner is the only one who can delete the resource.
-- **CropWatch staff** (JWT email ending `@cropwatch.io`) bypass scoping
-  globally (`isCropwatchStaff`), and staff permission rows are hidden from
-  non-staff users (server-side, `owner-filter.helper.ts`).
+- **CropWatch staff** ([accounts with the staff role](#staff-accounts)) bypass
+  scoping globally (`user.isStaff`). Permission rows of company addresses are
+  hidden from non-staff users (server-side, `owner-filter.helper.ts`).
 
 ## Levels
 
@@ -31,6 +31,32 @@ mirrored in `CropWatch/src/lib/constants/permissions.ts`):
   reports): `permission_level <= 2` (`canManage`)
 - Rules and reports are **manager-level** operations on every device they
   reference.
+
+## Staff accounts
+
+An account is staff when its `app_metadata.role` is `staff`, and only then
+(`hasStaffRole` in `src/v1/auth/authenticated-user.ts`). Users cannot write
+`app_metadata`; the database owner and the service role can. An address on the
+company domain grants nothing: `isStaffEmail` only hides such addresses from
+customers.
+
+Staff pass every permission check, so give the role to the people who need it
+and to no shared or unused account. In the Supabase SQL editor:
+
+```sql
+-- Who is staff
+SELECT id, email, last_sign_in_at FROM auth.users WHERE raw_app_meta_data ->> 'role' = 'staff';
+
+-- Grant and revoke. Both are recorded in the audit log (staff.grant, staff.revoke).
+SELECT audit.set_staff('name@example.com', true);
+SELECT audit.set_staff('name@example.com', false);
+```
+
+The access token carries the role and lasts an hour. A grant takes effect at the
+next sign-in or token refresh. A revoked account keeps staff access until its
+current token expires, so up to an hour.
+
+`supabase/updates/050_staff_role.sql` creates `audit.set_staff`.
 
 ## Moving a device between locations
 

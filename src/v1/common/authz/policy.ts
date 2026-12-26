@@ -94,7 +94,7 @@ export const PARENT_READ_ACTIONS: ReadonlySet<Action> = new Set([
 
 /** The caller's relationship to one concrete resource. */
 export interface AccessSubject {
-  /** CropWatch staff (@cropwatch.io) bypass every check. */
+  /** CropWatch staff (AuthenticatedUser.isStaff) bypass every check. */
   isStaff: boolean;
   /** Implicit owner (cw_locations.owner_id / cw_devices.user_id). */
   isOwner: boolean;

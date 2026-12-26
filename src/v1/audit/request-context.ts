@@ -11,6 +11,8 @@ import type { AuthenticatedUser } from '../auth/authenticated-user';
 export interface AuditAnnotation {
   actorUserId?: string | null;
   actorEmail?: string | null;
+  /** The actor holds the staff role. Leave unset for an unproven identity. */
+  actorIsStaff?: boolean;
   sessionId?: string | null;
   orgId?: string | null;
   outcome?: 'success' | 'denied' | 'failed';
