@@ -52,12 +52,13 @@ import { AuditModule } from './v1/audit/audit.module';
     // store — tracked separately.
     ThrottlerModule.forRoot([
       {
-        // Burst window: 120 requests / 10s per user. Covers the heaviest
-        // legitimate client burst — a ~100-device dashboard foreground-resume
-        // fans out ~100 requests within 15s. Offenders blocked for 30s.
+        // Burst window: 300 requests / 10s per user and endpoint. A dashboard
+        // refreshes all its devices within 15s, and with Fluid compute those
+        // requests share an instance, so they are counted together. Offenders
+        // blocked for 30s.
         name: 'default',
         ttl: 10_000,
-        limit: 120,
+        limit: 300,
         blockDuration: 30_000,
       },
       {

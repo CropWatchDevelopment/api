@@ -10,7 +10,7 @@ This file is the LLM-oriented contract for the API. It is intended to be loaded 
 - **Versioning:** URI versioning is enabled with default version `1`. All HTTP routes are served under `/v1/<resource>` (e.g. `GET /v1/devices`).
 - **Auth:** Supabase JWT bearer tokens. Obtain via `POST /v1/auth/login`. Send as `Authorization: Bearer <access_token>` on every protected request.
 - **API key header:** Swagger advertises an `x-api-key` security scheme. The repo does not enforce it inside Nest — if a deployment requires it, enforcement happens at the edge/proxy.
-- **Throttling:** 120 requests per 10 seconds and 600 per minute, counted per signed-in user (all sessions together), or per client address without a valid token. `POST /v1/auth/login` allows 2 per minute per client address. Over the limit returns `429`.
+- **Throttling:** 300 requests per 10 seconds and 600 per minute, counted per signed-in user (all sessions together), or per client address without a valid token. `POST /v1/auth/login` allows 2 per minute per client address. Over the limit returns `429`.
 - **Validation:** Global `ValidationPipe` with `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`. Sending unknown fields returns `400`.
 - **CORS:** Enabled for all origins.
 - **Default port:** `3000` (override with `PORT` env var).
