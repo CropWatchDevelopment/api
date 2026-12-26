@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './v1/auth/auth.module';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AirModule } from './v1/air/air.module';
 import { SoilModule } from './v1/soil/soil.module';
 import { WaterModule } from './v1/water/water.module';
@@ -11,6 +11,10 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { SUPABASE_ADMIN_CLIENT } from './supabase/supabase.constants';
+import { SupabaseModule } from './supabase/supabase.module';
+import { withCallAllowance } from './v1/common/guards/call-allowance.service';
 import { UserThrottlerGuard } from './v1/common/guards/user-throttler.guard';
 import { DevicesModule } from './v1/devices/devices.module';
 import { RulesModule } from './v1/rules/rules.module';
@@ -46,30 +50,40 @@ import { AuditModule } from './v1/audit/audit.module';
     // together), and per client address when nobody is signed in. Not per
     // address for everyone: the web app's SSR fans out many requests from a
     // shared pool of Vercel egress IPs, so that would throttle everyone at once.
-    // NOTE: the default store is in-memory and per-instance; on Vercel the
-    // effective limit is (limit x concurrent instances) and blocks don't
-    // propagate. For hard, distributed enforcement use the Vercel WAF / a shared
-    // store — tracked separately.
-    ThrottlerModule.forRoot([
-      {
-        // Burst window: 120 requests / 10s per user. Covers the heaviest
-        // legitimate client burst — a ~100-device dashboard foreground-resume
-        // fans out ~100 requests within 15s. Offenders blocked for 30s.
-        name: 'default',
-        ttl: 10_000,
-        limit: 120,
-        blockDuration: 30_000,
-      },
-      {
-        // Sustained window: 600 requests / minute per user, with headroom for
-        // steady polling (relay 30s, per-device refresh). Blocked for 60s on
-        // breach — no longer a 24h ban.
-        name: 'long',
-        ttl: 60_000,
-        limit: 600,
-        blockDuration: 60_000,
-      },
-    ]),
+    // NOTE: these two limits are counted in memory, per endpoint and per
+    // instance; on Vercel the effective limit is (limit x concurrent instances)
+    // and blocks don't propagate. withCallAllowance adds one that is counted in
+    // the database, across all endpoints and instances.
+    ThrottlerModule.forRootAsync({
+      imports: [SupabaseModule],
+      inject: [ConfigService, SUPABASE_ADMIN_CLIENT],
+      useFactory: (config: ConfigService, db: SupabaseClient) =>
+        withCallAllowance(
+          [
+            {
+              // Burst window: 300 requests / 10s per user and endpoint. A dashboard
+              // refreshes all its devices within 15s, and with Fluid compute those
+              // requests share an instance, so they are counted together. Offenders
+              // blocked for 30s.
+              name: 'default',
+              ttl: 10_000,
+              limit: 300,
+              blockDuration: 30_000,
+            },
+            {
+              // Sustained window: 600 requests / minute per user, with headroom for
+              // steady polling (relay 30s, per-device refresh). Blocked for 60s on
+              // breach — no longer a 24h ban.
+              name: 'long',
+              ttl: 60_000,
+              limit: 600,
+              blockDuration: 60_000,
+            },
+          ],
+          config.get<string>('API_CALL_ALLOWANCE'),
+          db,
+        ),
+    }),
     DevicesModule,
     RulesModule,
     ReportsModule,

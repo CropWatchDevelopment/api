@@ -48,7 +48,7 @@ Settings come from a `.env` file in the repo root. There's no `.env.example` yet
 | Stripe                           | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_DEVICE_PRICE_ID`, `STRIPE_CHECKOUT_SUCCESS_URL`, `STRIPE_CHECKOUT_CANCEL_URL`, `STRIPE_BILLING_RETURN_URL`                                                     |
 | LINE                             | `LINE_CHANNEL_ID`, `LINE_CHANNEL_SECRET`                                                                                                                                                                             |
 | Audit log                        | `PRIVATE_CW_FORWARD_KEY` (shared with the web app; without it, web-app actions are recorded with Vercel's address instead of the browser's, and web-app logins are rate limited per Vercel address — see [docs/audit-log.md](docs/audit-log.md)) |
-| Other                            | `APP_PUBLIC_URL`, `PORT`, `ORGS_ENABLED`, `ORG_OVERLAY_DISABLED`, `COMMIT_SHA`                                                                                                                                       |
+| Other                            | `APP_PUBLIC_URL`, `PORT`, `ORGS_ENABLED`, `ORG_OVERLAY_DISABLED`, `COMMIT_SHA`, `API_CALL_ALLOWANCE` (see [Rate limits](#rate-limits))                                                                                   |
 
 Only Supabase is needed to boot. A missing integration fails at the point of use: the LINE webhook rejects requests without `LINE_CHANNEL_SECRET`, for example, and email returns "Email delivery is not configured" without SMTP settings. For email, use Gmail: `smtp.gmail.com`, port 465, and an App Password for the sending mailbox (the same setup as Supabase Auth and the alert service).
 
@@ -66,6 +66,24 @@ curl -s http://localhost:3000/v1/devices \
 To get a token, sign in through the app, or call `POST /v1/auth/login` with an email and password.
 
 The MCP server is at `/v1/mcp` (streamable HTTP) and takes the same bearer token. Its tools only return what that user is allowed to see.
+
+### Rate limits
+
+Each user can make 300 requests in 10 seconds and 600 in a minute to one endpoint. These two are counted in memory, so each running copy of the API has its own count.
+
+Each user also has up to 3,000 calls across all endpoints. Every call takes one, and 50 are added every 15 minutes, up to 3,000 again. A request with a list of calls, which the MCP server accepts, takes one for each.
+
+Users who were given access to the same customer's sensors share one count of 3,000. The owner of the sensors and CropWatch staff only have their own.
+
+These counts are in the database (`supabase/updates/051_api_call_allowance.sql`), so all copies share them. `API_CALL_ALLOWANCE` controls them:
+
+- `off`, or not set: no such limit
+- `count`: counts, and refuses nobody
+- `on`: refuses a user with no calls left
+
+On Vercel a changed setting takes effect with the next deployment. If the database doesn't answer, calls go through and are counted later.
+
+Over any limit the API answers `429`.
 
 ## Code layout
 

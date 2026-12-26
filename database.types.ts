@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      api_call_allowance: {
+        Row: {
+          calls_left: number
+          calls_made: number
+          calls_refused: number
+          counted_for: string
+          counted_since: string
+          refilled_at: string
+        }
+        Insert: {
+          calls_left: number
+          calls_made?: number
+          calls_refused?: number
+          counted_for: string
+          counted_since?: string
+          refilled_at: string
+        }
+        Update: {
+          calls_left?: number
+          calls_made?: number
+          calls_refused?: number
+          counted_for?: string
+          counted_since?: string
+          refilled_at?: string
+        }
+        Relationships: []
+      }
       api_keys: {
         Row: {
           api_key: string | null
@@ -3060,6 +3087,7 @@ export type Database = {
         Args: { p_decided_by: string; p_request_id: string }
         Returns: undefined
       }
+      api_call_customer: { Args: { p_user_id: string }; Returns: string }
       audit_record_event: { Args: { p_event: Json }; Returns: number }
       audit_search_events: {
         Args: {
@@ -3279,6 +3307,24 @@ export type Database = {
       remove_org_member: {
         Args: { p_org_id: string; p_user_id: string }
         Returns: Json
+      }
+      take_api_calls: {
+        Args: {
+          p_calls: number
+          p_every_seconds: number
+          p_max: number
+          p_refill: number
+          p_refused: number
+          p_shared_max: number
+          p_shared_refill: number
+          p_staff: boolean
+          p_user_id: string
+        }
+        Returns: {
+          refill_in_seconds: number
+          remaining: number
+          taken: number
+        }[]
       }
       transfer_org_ownership: {
         Args: { p_new_owner: string; p_org_id: string }
