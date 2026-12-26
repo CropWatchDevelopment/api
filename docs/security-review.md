@@ -47,11 +47,9 @@ RLS enabled everywhere, no anon/authenticated policies or grants.
 
 ## Accepted risks / follow-ups
 
-- **Staff bypass by email suffix.** `isCropwatchStaff()` grants global access
-  to any JWT whose email ends in `@cropwatch.io`. This is acceptable while
-  all `@cropwatch.io` accounts are company-controlled (signups are
-  email-confirmed). *Follow-up:* move to a server-set
-  `app_metadata.role = 'staff'` claim and check that instead.
+- **Staff access** (resolved 2026-12). It used to follow the email address; it is
+  now the `app_metadata.role = 'staff'` claim, which users cannot set. See
+  [`permission-model.md`](./permission-model.md#staff-accounts).
 - **Project-level dashboard actions** (not scriptable from SQL):
   - Enable leaked-password protection (Auth settings).
   - Upgrade Postgres — `supabase-postgres-17.4.1.074` has outstanding

@@ -47,10 +47,32 @@ describe('SupabaseStrategy', () => {
       });
     });
 
-    it('flags @cropwatch.io callers as staff', () => {
+    it('flags callers with the staff role, whatever their email', () => {
       expect(
-        strategy.validate({ sub: VALID_SUB, email: 'ops@cropwatch.io' }),
+        strategy.validate({
+          sub: VALID_SUB,
+          email: 'contractor@example.com',
+          app_metadata: { provider: 'email', role: 'staff' },
+        }),
       ).toMatchObject({ isStaff: true });
+    });
+
+    it.each([
+      ['a company email', {}],
+      ['user_metadata', { user_metadata: { role: 'staff' } }],
+      ['the Postgres role claim', { role: 'staff' }],
+      ['another app_metadata role', { app_metadata: { role: 'customer' } }],
+      ['a list of roles', { app_metadata: { role: ['staff'] } }],
+      ['a malformed app_metadata', { app_metadata: 'staff' }],
+      ['a null app_metadata', { app_metadata: null }],
+    ])('does not take %s for the staff role', (_name, claims) => {
+      expect(
+        strategy.validate({
+          sub: VALID_SUB,
+          email: 'ops@cropwatch.io',
+          ...claims,
+        }),
+      ).toMatchObject({ isStaff: false });
     });
 
     it('trims surrounding whitespace before validating the sub', () => {

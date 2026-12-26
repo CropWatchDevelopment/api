@@ -4,6 +4,12 @@ interface OwnerRowWithProfile {
   profiles?: { email?: string | null } | { email?: string | null }[] | null;
 }
 
+/**
+ * Whether an address is on the company domain. Only for hiding CropWatch
+ * addresses from customers in member lists, recipients and notes, where often
+ * there is just an address and no account to look up. It grants nothing: what a
+ * caller may do is `user.isStaff`, which comes from their role.
+ */
 export function isStaffEmail(email: string | null | undefined): boolean {
   return (
     typeof email === 'string' &&
