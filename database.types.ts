@@ -41,6 +41,27 @@ export type Database = {
         }
         Relationships: []
       }
+      api_calls_per_day: {
+        Row: {
+          calls_made: number
+          calls_refused: number
+          counted_for: string
+          day: string
+        }
+        Insert: {
+          calls_made: number
+          calls_refused: number
+          counted_for: string
+          day: string
+        }
+        Update: {
+          calls_made?: number
+          calls_refused?: number
+          counted_for?: string
+          day?: string
+        }
+        Relationships: []
+      }
       api_keys: {
         Row: {
           api_key: string | null

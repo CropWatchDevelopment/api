@@ -205,6 +205,12 @@ Billing model: one **device subscription** (per-seat, minimum 3 seats; one `devi
 | PATCH | `/payments/admin/customers/:userId/reporting` | JWT + staff | `{ manual: boolean }` staff-granted reporting. |
 | POST | `/payments/webhook` | Stripe signature | `checkout.session.completed`, `customer.subscription.created/updated/deleted`. |
 
+### Admin users — `/v1/admin/users`
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/admin/users` | JWT + staff | Every account, latest login first: `{ userId, email, fullName, createdAt, lastLoginAt, banned, requestsToday, refusedToday, requestsPerDay }`. `requestsPerDay` is the average of the last 7 full days in Japan. The three counts are null while they can't be read. |
+
 ### Power — `/v1/power`
 | Method | Path | Auth | Notes |
 |---|---|---|---|
