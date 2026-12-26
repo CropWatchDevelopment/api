@@ -13,6 +13,7 @@ import {
 } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { getRequestContext } from '../../audit/request-context';
+import { hasStaffRole } from '../../auth/authenticated-user';
 import { supabaseJwtOptions } from '../../auth/strategies/supabase.strategy';
 
 /**
@@ -71,23 +72,28 @@ export class UserThrottlerGuard extends ThrottlerGuard {
   }
 
   protected getTracker(req: Request): Promise<string> {
-    const userId = this.verifiedUserId(req.headers.authorization);
-    return Promise.resolve(userId ? `user:${userId}` : trackByClient(req));
+    return Promise.resolve(
+      this.trackByUser(req.headers.authorization) ?? trackByClient(req),
+    );
   }
 
-  /** The user a bearer token was issued to, or null unless it verifies. */
-  private verifiedUserId(authHeader: string | undefined): string | null {
+  /**
+   * The user a bearer token was issued to, or null unless it verifies. Staff are
+   * marked, because the call allowance counts them apart.
+   */
+  private trackByUser(authHeader: string | undefined): string | null {
     // The token is the first run of non-space characters after the scheme, the
     // same one passport-jwt authenticates. `\s` and `\S` never overlap, so this
     // is linear; the old `\s+(.+)$` was quadratic on long runs of spaces.
     const token = /^Bearer\s+(\S+)/i.exec(authHeader?.trim() ?? '')?.[1];
     if (!token) return null;
     try {
-      const { sub } = this.jwt.verify<{ sub?: unknown }>(
+      const claims = this.jwt.verify<{ sub?: unknown; app_metadata?: unknown }>(
         token,
         this.verifyOptions,
       );
-      return typeof sub === 'string' && sub ? sub : null;
+      if (typeof claims.sub !== 'string' || !claims.sub) return null;
+      return `${hasStaffRole(claims.app_metadata) ? 'staff' : 'user'}:${claims.sub}`;
     } catch {
       return null;
     }

@@ -19,8 +19,10 @@
       <code>timezone</code>. Omit them for the last 24 hours.
     </CwCard>
     <CwCard title="Rate limits">
-      Up to 2,000 requests per 2-second window and 2,000 per 60-second window. Bursting the short
-      window pauses you for a few seconds; sustained abuse can block for 24h.
+      Each user can make 300 requests in 10 seconds and 600 in a minute to one endpoint, and has up
+      to 3,000 calls across all of them. 50 calls are added every 15 minutes. Users who were given
+      access to the same customer's sensors share one count. Over a limit, the API answers
+      <code>429</code>.
     </CwCard>
     <CwCard title="Errors">
       Standard NestJS error envelopes — a JSON body with <code>statusCode</code>,
