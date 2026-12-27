@@ -47,18 +47,21 @@ export type Database = {
           calls_refused: number
           counted_for: string
           day: string
+          last_call_at: string | null
         }
         Insert: {
           calls_made: number
           calls_refused: number
           counted_for: string
           day: string
+          last_call_at?: string | null
         }
         Update: {
           calls_made?: number
           calls_refused?: number
           counted_for?: string
           day?: string
+          last_call_at?: string | null
         }
         Relationships: []
       }
@@ -3100,6 +3103,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      account_last_active: {
+        Args: never
+        Returns: {
+          last_active_at: string
+          user_id: string
+        }[]
+      }
       accept_org_invite: {
         Args: { p_token_hash: string; p_user_id: string }
         Returns: Json
