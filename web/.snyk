@@ -10,4 +10,26 @@ ignore:
           input. Landing-page build tooling, not shipped.
         expires: 2027-01-14T00:00:00.000Z
         created: 2026-10-14T04:57:13.632Z
+  SNYK-JS-PICOMATCH-23050693:
+    - '@sveltejs/vite-plugin-svelte > *':
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs when we build the landing page, never
+          user input. Only the built files are deployed.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - svelte-check > *:
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs when we build the landing page, never
+          user input. Only the built files are deployed.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - vite > *:
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs when we build the landing page, never
+          user input. Only the built files are deployed.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
 patch: {}
