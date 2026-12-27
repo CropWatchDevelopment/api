@@ -7,5 +7,6 @@ import { CropsService } from './crops.service';
   imports: [SupabaseModule],
   controllers: [CropsController],
   providers: [CropsService],
+  exports: [CropsService],
 })
 export class CropsModule {}
