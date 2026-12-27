@@ -18,6 +18,8 @@
         <ul>
           <li><a href="/docs">Interactive API docs</a></li>
           <li><a href="/docs-json-v1">OpenAPI (v1 JSON)</a></li>
+          <li><a href="/plan">Plan for responsible use</a></li>
+          <li><a href="/llms.txt">Guide for AIs (llms.txt)</a></li>
           <li>
             <a href="https://github.com/CropWatchDevelopment" target="_blank" rel="noopener noreferrer">GitHub</a>
           </li>

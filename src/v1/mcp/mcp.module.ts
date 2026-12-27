@@ -32,7 +32,9 @@ import { DeviceMcpTools } from './tools/devices.tools';
       name: 'cropwatch-api',
       version: '1.0.0',
       instructions:
-        'CropWatch device monitoring API. Tools are user-scoped: results are limited to whatever the authenticated user is permitted to see.',
+        'CropWatch device monitoring API. Tools are user-scoped: results are limited to whatever the authenticated user is permitted to see. ' +
+        'Most sensors send data every 15 minutes: use an answer again for 10 minutes before you call the same tool, and do not call tools in a loop to wait for new data. ' +
+        'Before you write a program that uses the API, read https://api.cropwatch.io/plan.',
       transport: McpTransportType.STREAMABLE_HTTP,
       // Reuse the same JWT guard as the REST API; runs on every MCP request.
       guards: [JwtAuthGuard],

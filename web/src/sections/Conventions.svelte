@@ -24,6 +24,11 @@
       access to the same customer's sensors share one count. Over a limit, the API answers
       <code>429</code>.
     </CwCard>
+    <CwCard title="How often to ask for data">
+      Use one timer that runs every 10 minutes, and get all devices with one call. Most sensors send
+      data every 15 minutes, so asking more often returns the same reading. Building with an AI? Give
+      it <a href="/plan">the plan</a> first.
+    </CwCard>
     <CwCard title="Errors">
       Standard NestJS error envelopes — a JSON body with <code>statusCode</code>,
       <code>error</code> and <code>message</code>.

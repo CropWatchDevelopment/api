@@ -1,14 +1,24 @@
 # CropWatch API
 
-> CropWatch's REST + WebSocket API for authenticated agricultural device monitoring, automation, and subscription billing. Built with NestJS, backed by Supabase (Postgres + Auth), and integrated with Stripe for subscription billing and TTI (The Things Industries) for LoRaWAN device messaging.
+> CropWatch's REST API for authenticated agricultural device monitoring, automation, and subscription billing. Built with NestJS, backed by Supabase (Postgres + Auth), and integrated with Stripe for subscription billing and TTI (The Things Industries) for LoRaWAN device messaging.
 
 This file is the LLM-oriented contract for the API. It is intended to be loaded by tools and agents in other projects (e.g. the CWUI frontend at `../CWUI`) so they can call the API correctly without fetching the Swagger JSON first. When this file and the live OpenAPI spec disagree, the OpenAPI spec is authoritative — see "Authoritative sources" below.
 
+## Fair use: read this first
+
+Follow the plan at https://api.cropwatch.io/plan (`static/plan.md` in the repo). In short:
+
+- Use **one timer that runs every 10 minutes**, and never ask for the same data more often. Most sensors send data every 15 minutes, so asking more often returns the same reading.
+- Get all devices with **one call**: `GET /v1/devices/latest-primary-data?skip=0&take=1000`. Without `take` you get only 10.
+- Check how long ago each device sent data (`created_at`). Ask for details only when it is newer than the one you saved. A device that is late does not come back sooner when you ask more often.
+- Save the data and answer your users from the saved copy. Opening a page must not cause a call while the data is less than 10 minutes old.
+- After a `429`, stop and wait as long as the `Retry-After` header says.
+
 ## Quick facts
 
-- **Stack:** NestJS 11, TypeScript, Supabase JS, Socket.IO, class-validator, Swagger.
+- **Stack:** NestJS 11, TypeScript, Supabase JS, class-validator, Swagger.
 - **Versioning:** URI versioning is enabled with default version `1`. All HTTP routes are served under `/v1/<resource>` (e.g. `GET /v1/devices`).
-- **Auth:** Supabase JWT bearer tokens. Obtain via `POST /v1/auth/login`. Send as `Authorization: Bearer <access_token>` on every protected request.
+- **Auth:** Supabase JWT bearer tokens. Obtain via `POST /v1/auth/login`. Send as `Authorization: Bearer <accessToken>` on every protected request.
 - **API key header:** Swagger advertises an `x-api-key` security scheme. The repo does not enforce it inside Nest — if a deployment requires it, enforcement happens at the edge/proxy.
 - **Throttling:** 300 requests per 10 seconds and 600 per minute, counted per signed-in user (all sessions together), or per client address without a valid token. `POST /v1/auth/login` allows 2 per minute per client address. Each user also has up to 3,000 calls across all endpoints, with 50 added every 15 minutes; users who were given access to the same customer's sensors share one count, and each call in an MCP request with a list of calls counts. Over a limit returns `429`.
 - **Validation:** Global `ValidationPipe` with `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`. Sending unknown fields returns `400`.
@@ -37,11 +47,11 @@ When in doubt, use the live spec — DTOs and routes change.
 
    { "email": "user@example.com", "password": "StrongPassword123!" }
    ```
-   Returns `{ message: string, data: { ... Supabase session including access_token ... } }`.
+   Returns `{ message: string, result: { accessToken, refreshToken, token_type, expires_in_seconds, expires_at, expires_at_datetime } }`. `expires_at` is Unix time in seconds.
 
-2. Use the returned `access_token` on every other request:
+2. Use the returned `result.accessToken` on every other request:
    ```
-   Authorization: Bearer <access_token>
+   Authorization: Bearer <accessToken>
    ```
 
 3. Verify the current user with `GET /v1/auth` (returns the decoded JWT payload).
@@ -72,7 +82,7 @@ All paths are prefixed with `/v1`. "Auth" column: `JWT` = requires `Authorizatio
 ### Auth — `/v1/auth`
 | Method | Path | Auth | Body / Query | Notes |
 |---|---|---|---|---|
-| POST | `/auth/login` | — | `{ email, password }` | Throttled 2/min. Returns `LoginResponseDto`. |
+| POST | `/auth/login` | — | `{ email, password }` | Throttled 2/min. The token is in `result.accessToken`. |
 | GET | `/auth` | JWT | — | Returns the decoded JWT user payload. |
 | GET | `/auth/user-profile` | JWT | — | Profile row from `profiles` table. |
 | PATCH | `/auth/user-profile` | JWT | `UpdateUserProfileDto` | Fields: `full_name`, `username`, `website`, `employer`, `phone_number` (all optional, nullable). 409 if username taken. |
@@ -84,7 +94,7 @@ All paths are prefixed with `/v1`. "Auth" column: `JWT` = requires `Authorizatio
 | GET | `/devices/status` | JWT | `?skip&take` | Online/offline status summary. |
 | GET | `/devices/groups` | JWT | — | Distinct group names for the user. |
 | GET | `/devices/device-types` | JWT | — | Catalog of device types (`cw_device_type`). |
-| GET | `/devices/latest-primary-data` | JWT | `?skip&take&group-by-device-group&name&location&locationGroup` | Latest primary/secondary value per device. Useful for dashboards. |
+| GET | `/devices/latest-primary-data` | JWT | `?skip&take&group-by-device-group&name&location&locationGroup` | Latest primary/secondary value of all devices in one call, with `created_at` (when the device last sent data). The best call for a timer. Send `take` (default 10). |
 | GET | `/devices/location/:location_id` | JWT | — | All devices for a location. |
 | GET | `/devices/:dev_eui` | JWT | — | Single device, see `DeviceDto`. |
 | GET | `/devices/:dev_eui/data` | JWT | `?skip&take` | Latest full data records for a device (paginated). |
@@ -209,27 +219,17 @@ Billing model: one **device subscription** (per-seat, minimum 3 seats; one `devi
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/admin/users` | JWT + staff | Every account, latest login first: `{ userId, email, fullName, createdAt, lastLoginAt, banned, requestsToday, refusedToday, requestsPerDay }`. `requestsPerDay` is the average of the last 7 full days in Japan. The three counts are null while they can't be read. |
+| GET | `/admin/users` | JWT + staff | Every account, last active first: `{ userId, email, fullName, createdAt, lastLoginAt, lastActiveAt, banned, requestsToday, refusedToday, requestsPerDay }`. `requestsPerDay` is the average of the last 7 full days in Japan. The three counts are null while they can't be read. |
 
 ### Power — `/v1/power`
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/power/:id` | — | Currently unprotected example endpoint. Treat as placeholder. |
 
-## WebSocket / Realtime
-
-`RealtimeGateway` (`src/v1/realtime/realtime.gateway.ts`) uses the default Socket.IO transport at the root namespace.
-
-- Server URL: same host as HTTP, default `ws://localhost:3000` (Socket.IO).
-- Messages currently implemented:
-  - `findOneRealtime` — payload: `number` (id). Server replies via the standard Socket.IO ack callback.
-
-The WebSocket surface is intentionally small today. Don't assume parity with REST for live device data — for "latest values" use `GET /v1/devices/:dev_eui/latest-data` or `/v1/devices/latest-primary-data`.
-
 ## Calling from another project
 
 - **CWUI (sibling repo at `../CWUI`):** uses these endpoints from its server-side load functions. Centralize the base URL as an env var (`PUBLIC_CROPWATCH_API_BASE_URL` or similar) and pass the user's Supabase access token in `Authorization`. Do not hardcode `http://localhost:3000`.
-- **Token storage:** the `LoginResponseDto.data` envelope is a Supabase session (`access_token`, `refresh_token`, `expires_at`, `user`). Persist what you need; refresh via Supabase client, not via this API.
+- **Token storage:** keep `result.accessToken` on a server and use it until `result.expires_at`, then log in again. Do not log in for every call.
 - **Type sharing:** if you need TS types, prefer generating from `/docs-json-v1` (e.g. with `openapi-typescript`) rather than copying DTOs — the DTOs include validation decorators that don't translate.
 - **Pagination defaults differ per endpoint** — pass `skip`/`take` explicitly when the count matters.
 - **Validation is strict.** Sending an extra field will 400, not silently ignore. Match the DTO exactly.
@@ -254,7 +254,6 @@ src/
     reports/             # scheduled reports + recipients + schedules
     payments/            # Stripe checkout/portal/seats/webhook
     power/               # placeholder
-    realtime/            # Socket.IO gateway
     common/              # shared DTOs (ErrorResponseDto), TimezoneFormatterService
   utils/                 # gitCommit helper for Swagger version stamp
 database.types.ts        # Supabase-generated row/insert/update types
