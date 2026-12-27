@@ -37,11 +37,23 @@ export interface AdminUser extends AccountRequests {
   createdAt: string;
   /** Null: never. People who stay logged in for weeks keep an old date. */
   lastLoginAt: string | null;
+  /** The last use of CropWatch, logged in anew or not. Null: never, or not known. */
+  lastActiveAt: string | null;
   banned: boolean;
 }
 
 type ProfileName = Pick<TableRow<'profiles'>, 'id' | 'full_name'>;
-type CallsOfDay = TableRow<'api_calls_per_day'>;
+type CallsOfDay = Omit<TableRow<'api_calls_per_day'>, 'last_call_at'>;
+/** A row of account_last_active() in 053_account_last_active.sql. */
+interface LastActive {
+  user_id: string;
+  last_active_at: string | null;
+}
+
+/** For sorting: the latest first, null last. */
+function latestFirst(a: string | null, b: string | null): number {
+  return (Date.parse(b ?? '') || 0) - (Date.parse(a ?? '') || 0);
+}
 
 /** The date in Japan, as the database writes it in `api_calls_per_day.day`. */
 function dayInJapan(at: number): string {
@@ -84,14 +96,15 @@ export class AdminUsersService {
 
   constructor(private readonly supabaseService: SupabaseService) {}
 
-  /** Every account, the latest login first and those that never logged in last. */
+  /** Every account, the last active first and those that never logged in last. */
   async listUsers(): Promise<AdminUser[]> {
     const client = this.supabaseService.getAdminClient();
     const now = Date.now();
-    const [accounts, names, requestsOf] = await Promise.all([
+    const [accounts, names, requestsOf, lastActive] = await Promise.all([
       this.readAccounts(client),
       this.readNames(client),
       this.readRequests(client, now),
+      this.readLastActive(client),
     ]);
 
     return accounts
@@ -101,10 +114,15 @@ export class AdminUsersService {
         fullName: names.get(account.id) ?? null,
         createdAt: account.created_at,
         lastLoginAt: account.last_sign_in_at ?? null,
+        lastActiveAt: lastActive.get(account.id) ?? null,
         banned: Date.parse(account.banned_until ?? '') > now,
         ...requestsOf(account.id),
       }))
-      .sort((a, b) => (b.lastLoginAt ?? '').localeCompare(a.lastLoginAt ?? ''));
+      .sort(
+        (a, b) =>
+          latestFirst(a.lastActiveAt, b.lastActiveAt) ||
+          latestFirst(a.lastLoginAt, b.lastLoginAt),
+      );
   }
 
   /** Logins and bans are only known to Supabase Auth, not to our own tables. */
@@ -137,6 +155,30 @@ export class AdminUsersService {
       'Failed to read the names',
     );
     return new Map(profiles.map(({ id, full_name }) => [id, full_name]));
+  }
+
+  /**
+   * Like the requests, this doesn't fail: without 053_account_last_active.sql
+   * nobody's last activity is known.
+   */
+  private async readLastActive(
+    client: SupabaseClient,
+  ): Promise<Map<string, string | null>> {
+    try {
+      const rows = await selectAllPages<LastActive>(
+        (from, to) =>
+          client
+            .rpc('account_last_active')
+            .order('user_id', { ascending: true })
+            .range(from, to) as PromiseLike<PostgrestPage<LastActive>>,
+        'Failed to read the last activity',
+        ({ message }) =>
+          this.logger.warn(`Failed to read the last activity: ${message}`),
+      );
+      return new Map(rows.map((row) => [row.user_id, row.last_active_at]));
+    } catch {
+      return new Map();
+    }
   }
 
   /**

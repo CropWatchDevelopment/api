@@ -51,8 +51,10 @@ function setup(pages: Account[][], tables: Record<string, Result> = {}) {
     };
     return query;
   });
+  // A function's rows are given under its name, like a table's.
+  const rpc = from;
   const service = new AdminUsersService({
-    getAdminClient: () => ({ auth: { admin: { listUsers } }, from }),
+    getAdminClient: () => ({ auth: { admin: { listUsers } }, from, rpc }),
   } as unknown as SupabaseService);
   return { service, listUsers, filters };
 }
@@ -88,7 +90,15 @@ describe('AdminUsersService', () => {
           }),
         ],
       ],
-      { profiles: { data: [{ id: 'ada', full_name: 'Ada Lovelace' }] } },
+      {
+        profiles: { data: [{ id: 'ada', full_name: 'Ada Lovelace' }] },
+        account_last_active: {
+          data: [
+            { user_id: 'ada', last_active_at: '2026-12-27T01:00:00+00:00' },
+            { user_id: 'bob', last_active_at: null },
+          ],
+        },
+      },
     );
 
     await expect(service.listUsers()).resolves.toEqual([
@@ -98,6 +108,7 @@ describe('AdminUsersService', () => {
         fullName: 'Ada Lovelace',
         createdAt: '2025-03-01T00:00:00Z',
         lastLoginAt: '2026-12-26T09:00:00Z',
+        lastActiveAt: '2026-12-27T01:00:00+00:00',
         banned: false,
         requestsToday: 0,
         refusedToday: 0,
@@ -109,6 +120,7 @@ describe('AdminUsersService', () => {
         fullName: null,
         createdAt: '2026-01-05T00:00:00Z',
         lastLoginAt: null,
+        lastActiveAt: null,
         banned: true,
         requestsToday: 0,
         refusedToday: 0,
@@ -117,15 +129,57 @@ describe('AdminUsersService', () => {
     ]);
   });
 
-  it('puts the latest login first and accounts that never logged in last', async () => {
-    const { service } = setup([
+  it('puts the last active first, however old their login is', async () => {
+    const active = (id: string, at: string | null) => ({
+      user_id: id,
+      last_active_at: at,
+    });
+    const { service } = setup(
+      [
+        [
+          account('never', { last_sign_in_at: undefined }),
+          account('login', { last_sign_in_at: '2026-12-26T21:00:00Z' }),
+          account('stays', { last_sign_in_at: '2026-11-01T00:00:00Z' }),
+          account('gone', { last_sign_in_at: '2026-12-01T00:00:00Z' }),
+        ],
+      ],
+      {
+        account_last_active: {
+          data: [
+            active('gone', '2026-12-02T00:00:00+00:00'),
+            active('login', '2026-12-26T21:00:00+00:00'),
+            active('never', null),
+            active('stays', '2026-12-26T21:00:00.5+00:00'),
+          ],
+        },
+      },
+    );
+
+    const users = await service.listUsers();
+
+    expect(users.map((user) => user.userId)).toEqual([
+      'stays',
+      'login',
+      'gone',
+      'never',
+    ]);
+  });
+
+  it('goes by the latest login while the last activity cannot be read', async () => {
+    const accounts = [
       [
         account('never', { last_sign_in_at: undefined }),
         account('old', { last_sign_in_at: '2024-02-01T00:00:00.5Z' }),
         account('new', { last_sign_in_at: '2026-12-26T21:00:00Z' }),
         account('recent', { last_sign_in_at: '2026-12-26T09:00:00.123456Z' }),
       ],
-    ]);
+    ];
+    const { service } = setup(accounts, {
+      account_last_active: {
+        data: null,
+        error: { message: 'Could not find the function' },
+      },
+    });
 
     const users = await service.listUsers();
 
@@ -135,6 +189,10 @@ describe('AdminUsersService', () => {
       'old',
       'never',
     ]);
+    expect(users.map((user) => user.lastActiveAt)).toEqual(Array(4).fill(null));
+    expect(warn).toHaveBeenCalledWith(
+      'Failed to read the last activity: Could not find the function',
+    );
   });
 
   it('does not call a ban that has ended a ban', async () => {
