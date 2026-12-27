@@ -102,8 +102,8 @@ export class SensorAnalyticsSummaryDto {
   @Figure(3.7, 'Highest UV index of the day, averaged over the days.')
   uvMax: number | null;
 
-  @Figure(2.4, 'Rain per day (mm).')
-  rain: number | null;
+  @Figure(3.5, 'Hours with rain per day.')
+  rainHours: number | null;
 
   @Figure(1.8, 'Average wind speed (m/s).')
   windSpeed: number | null;
@@ -213,8 +213,8 @@ export class SensorAnalyticsDayDto {
   @Figure(4.1, 'Highest UV index.')
   uvMax: number | null;
 
-  @Figure(2.4, 'Rain (mm).')
-  rain: number | null;
+  @Figure(4, 'Hours with rain.')
+  rainHours: number | null;
 
   @Figure(1.8, 'Average wind speed (m/s).')
   windSpeed: number | null;
