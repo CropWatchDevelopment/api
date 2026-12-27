@@ -3,7 +3,7 @@ import { IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export class SoilAnalyticsQueryDto {
+export class SensorAnalyticsQueryDto {
   @ApiProperty({ example: '2026-11-21', description: 'First local date.' })
   @Matches(LOCAL_DATE, { message: 'from must be a date like 2026-11-21' })
   from: string;
