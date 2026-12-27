@@ -1,18 +1,19 @@
 import type { CropTargetDto } from '../../v1/crops/dto/crop-type.dto';
 import {
-  computeSoilAnalytics,
+  computeSensorAnalytics,
   datesBetween,
-  type SoilAnalyticsInput,
-  type SoilReading,
+  type SensorAnalyticsInput,
+  type Reading,
 } from './compute';
+import { SOURCES } from './sources';
 
 const TOKYO = 9 * 3_600_000;
 
 function reading(
   date: string,
   hour: number,
-  values: Partial<SoilReading> = {},
-): SoilReading {
+  values: Partial<Reading> = {},
+): Reading {
   return {
     created_at: `${date}T${String(hour).padStart(2, '0')}:20:00+09:00`,
     temperature_c: null,
@@ -30,9 +31,9 @@ function reading(
 /** One reading an hour, except for the hours in `missing`. */
 function day(
   date: string,
-  values: (hour: number) => Partial<SoilReading>,
+  values: (hour: number) => Partial<Reading>,
   missing: number[] = [],
-): SoilReading[] {
+): Reading[] {
   return Array.from({ length: 24 }, (_, hour) => hour)
     .filter((hour) => !missing.includes(hour))
     .map((hour) => reading(date, hour, values(hour)));
@@ -57,8 +58,9 @@ function target(
   };
 }
 
-function compute(input: Partial<SoilAnalyticsInput>) {
-  return computeSoilAnalytics({
+function compute(input: Partial<SensorAnalyticsInput>) {
+  return computeSensorAnalytics({
+    source: SOURCES.cw_soil_data!,
     readings: [],
     from: '2026-11-21',
     to: '2026-11-21',
@@ -80,7 +82,7 @@ describe('datesBetween', () => {
   });
 });
 
-describe('computeSoilAnalytics', () => {
+describe('computeSensorAnalytics', () => {
   it('splits the air temperature into day and night', () => {
     const { daily, summary } = compute({
       readings: day('2026-11-21', (hour) => ({
@@ -230,7 +232,7 @@ describe('computeSoilAnalytics', () => {
       ],
     });
     expect(hourly).toHaveLength(24);
-    expect(hourly[14]).toEqual({
+    expect(hourly[14]).toMatchObject({
       hour: 14,
       airTemperature: 15,
       soilTemperature: null,
@@ -265,5 +267,105 @@ describe('computeSoilAnalytics', () => {
     expect(result.coverage).toBe(0);
     expect(result.gapDays).toBe(1);
     expect(Object.values(result.summary).every((v) => v === null)).toBe(true);
+  });
+});
+
+describe('other kinds of sensors', () => {
+  it('gives air sensors their average, highest and lowest temperature', () => {
+    const { summary, daily, hourly } = compute({
+      source: SOURCES.cw_air_data,
+      readings: [
+        ...day('2026-11-21', (hour) => ({
+          air_temperature_c: 99, // not a column of this table
+          temperature_c: hour === 13 ? -10 : -20,
+          humidity: 80,
+        })),
+        reading('2026-11-21', 13, { temperature_c: -4 }),
+      ],
+    });
+    expect(summary).toMatchObject({
+      temperature: -19.46,
+      temperatureMax: -4,
+      temperatureMin: -20,
+      humidity: 80,
+      co2: null,
+      soilTemperature: null,
+    });
+    expect(daily[0]).toMatchObject({ temperature: -19.46, humidity: 80 });
+    expect(hourly[13].airTemperature).toBe(-7);
+  });
+
+  it('splits CO₂ into day and night, without error values', () => {
+    const { summary, daily, hourly } = compute({
+      source: SOURCES.cw_air_data,
+      readings: [
+        ...day('2026-11-21', (hour) => ({
+          co2: hour >= 6 && hour < 16 ? 400 : 900,
+        })),
+        reading('2026-11-21', 3, { co2: 2_000_001 }),
+        reading('2026-11-21', 4, { co2: 0 }),
+      ],
+    });
+    expect(summary).toMatchObject({ co2: 400, co2Night: 900, co2Max: 900 });
+    expect(daily[0]).toMatchObject({ co2: 400, co2Night: 900 });
+    expect(hourly[3].co2).toBe(900);
+  });
+
+  it('adds up rain and averages the rest of the weather', () => {
+    const weather = (hour: number) => ({
+      rainfall: hour < 4 ? 1.5 : 0,
+      wind_speed: hour === 9 ? 7 : 1,
+      uv_index: hour === 12 ? 4.2 : 0,
+      lux: 1000,
+      pressure: '1013.4',
+    });
+    const input = { source: SOURCES.cw_air_data };
+    expect(
+      compute({ ...input, readings: day('2026-11-21', weather) }).summary,
+    ).toMatchObject({
+      rain: 6,
+      windSpeed: 1.3,
+      windMax: 7,
+      uvMax: 4.2,
+      illuminance: 1000,
+      pressure: 1013.4,
+    });
+    // Three hours missing: the rain would be too low.
+    expect(
+      compute({ ...input, readings: day('2026-11-21', weather, [1, 2, 3]) })
+        .summary,
+    ).toMatchObject({ rain: null, windMax: 7 });
+  });
+
+  it('knows the average, highest and lowest water level', () => {
+    const { summary, daily } = compute({
+      source: SOURCES.cw_water_data,
+      readings: day('2026-11-21', (hour) => ({
+        deapth_cm: hour < 12 ? 380 : 400,
+      })),
+    });
+    expect(summary).toMatchObject({
+      waterLevel: 390,
+      waterLevelMax: 400,
+      waterLevelMin: 380,
+    });
+    expect(daily[0].waterLevel).toBe(390);
+  });
+
+  it('adds up what is counted, over all lines and quiet hours', () => {
+    const count = (hour: number, line: number, people: number) => ({
+      traffic_hour: `2026-11-21T${String(hour).padStart(2, '0')}:00:00+09:00`,
+      line_number: line,
+      people_count: people,
+      car_count: '1',
+    });
+    const hours = Array.from({ length: 22 }, (_, hour) => hour);
+    const { summary, daily, hourly } = compute({
+      source: SOURCES.cw_traffic2,
+      readings: hours.flatMap((hour) => [count(hour, 1, 2), count(hour, 2, 3)]),
+    });
+    expect(daily[0]).toMatchObject({ complete: true, people: 110, cars: 44 });
+    expect(summary).toMatchObject({ people: 110, cars: 44, trains: null });
+    expect(hourly[8]).toMatchObject({ people: 5, cars: 2 });
   });
 });

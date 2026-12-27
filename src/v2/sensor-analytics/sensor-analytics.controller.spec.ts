@@ -8,14 +8,14 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { JwtAuthGuard } from '../../v1/auth/guards/jwt.auth.guard';
-import { SoilAnalyticsController } from './soil-analytics.controller';
-import { SoilAnalyticsService } from './soil-analytics.service';
+import { SensorAnalyticsController } from './sensor-analytics.controller';
+import { SensorAnalyticsService } from './sensor-analytics.service';
 
 const USER = { sub: 'user-1' };
-const PATH = '/v2/soil/0011223344556677/analytics';
+const PATH = '/v2/devices/0011223344556677/analytics';
 const QUERY = { from: '2026-11-21', to: '2026-12-04', timezone: 'Asia/Tokyo' };
 
-describe('GET /v2/soil/:dev_eui/analytics', () => {
+describe('GET /v2/devices/:dev_eui/analytics', () => {
   let app: INestApplication<App>;
   const service = { getAnalytics: jest.fn() };
   const guard = {
@@ -27,8 +27,8 @@ describe('GET /v2/soil/:dev_eui/analytics', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [SoilAnalyticsController],
-      providers: [{ provide: SoilAnalyticsService, useValue: service }],
+      controllers: [SensorAnalyticsController],
+      providers: [{ provide: SensorAnalyticsService, useValue: service }],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(guard)
