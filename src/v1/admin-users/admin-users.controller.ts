@@ -15,7 +15,7 @@ export class AdminUsersController {
   @Get()
   @ApiOperation({
     summary:
-      'Every account: last login, creation date, ban and requests per day (staff)',
+      'Every account: last activity, last login, creation date, ban and requests per day (staff)',
   })
   listUsers(): Promise<AdminUser[]> {
     return this.adminUsersService.listUsers();
