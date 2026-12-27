@@ -97,6 +97,8 @@ Features live under `src/v1/<feature>/`, each with a module, controller, service
 - Accounts and billing: `auth`, `organizations`, `payments`, `account-removal`, `admin-users` (the staff's list of accounts)
 - Integrations: `tti` (device provisioning), `mcp`
 
+New endpoints go in `src/v2/<feature>/`, with the same layout and `version: '2'` on the controller. v1 stays as it is.
+
 Shared code sits in `src/v1/common`. That includes `common/authz`, which scopes queries to what the signed-in user may see, and the mail service. The Supabase client is in `src/supabase`.
 
 The landing page served at `/` is a small Svelte app in `web/`. It builds into `static/`, which is committed, so the API doesn't need a frontend build step:
