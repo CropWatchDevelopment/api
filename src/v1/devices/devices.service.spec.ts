@@ -1863,6 +1863,18 @@ describe('DevicesService', () => {
       ]);
     });
 
+    it('filters the device list on the name of the location', async () => {
+      const devices = chain({ data: [], count: 0, error: null });
+      const { deviceService } = serviceFor(devices);
+
+      await deviceService.findAll(jwt, 0, 10, undefined, undefined, 'farm');
+
+      expect(selected(devices)).toContain(
+        'cw_locations!inner(name, location_id)',
+      );
+      expect(devices.ilike).toHaveBeenCalledWith('cw_locations.name', '%farm%');
+    });
+
     it('keeps devices without a group when no group filter is given', async () => {
       const devices = chain({
         data: [{ dev_eui: 'D2', name: 'South', group_id: null }],

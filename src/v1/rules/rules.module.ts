@@ -10,5 +10,6 @@ import { AuthzModule } from '../common/authz';
   imports: [SupabaseModule, DevicesModule, LocationsModule, AuthzModule],
   controllers: [RulesController],
   providers: [RulesService],
+  exports: [RulesService],
 })
 export class RulesModule {}

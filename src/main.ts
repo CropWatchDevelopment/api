@@ -5,6 +5,7 @@ import {
   type OpenAPIObject,
 } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { serveAiGuides } from './utils/ai-guides';
 import { getCommit } from './utils/gitCommit';
 import helmet from 'helmet';
 import { join } from 'path';
@@ -127,6 +128,12 @@ Business scope:
 - Configure automation with threshold-based rules and scheduled reports with recipients/alert points.
 - Manage subscription billing with Stripe checkout, customer portal, subscription state, and product catalog.
 
+Fair use (AI agents and integrations, please read https://api.cropwatch.io/plan first):
+- Use one timer that runs every 10 minutes, and never ask for the same data more often. Sensors send data about every 10 minutes.
+- Get all devices with one call: GET /v1/devices/latest-primary-data?skip=0&take=1000.
+- Compare created_at with the last one you saved, and ask for details only when it is newer.
+- Each account can use up to 3,000 calls, and gets 50 back every 15 minutes. After a 429, wait as long as the Retry-After header says.
+
 Developer notes:
 - URI versioning is enabled (current default routes are under /v1).
 - Authentication uses Supabase JWT bearer tokens from POST /v1/auth/login.
@@ -179,6 +186,8 @@ Developer notes:
   expressApp.get('/docs-json-v2', (_req: Request, res: Response) =>
     res.json(v2Doc),
   );
+
+  serveAiGuides(expressApp);
 
   SwaggerModule.setup('docs', app, documentFactory, {
     explorer: true,

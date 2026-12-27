@@ -170,7 +170,7 @@ export class DevicesService {
     ${DEVICE_OWNER_MATCH_EMBED},
     ${searchGroup ? DEVICE_GROUP_INNER_EMBED : DEVICE_GROUP_EMBED},
     cw_device_owners(*),
-    cw_locations(name, location_id),
+    cw_locations${searchLocation ? '!inner' : ''}(name, location_id),
     device_licenses(id)
   `,
       { count: 'exact' },
@@ -192,7 +192,10 @@ export class DevicesService {
       );
     }
     if (searchLocation) {
-      devicesQuery = devicesQuery.ilike('location', `%${searchLocation}%`);
+      devicesQuery = devicesQuery.ilike(
+        'cw_locations.name',
+        `%${searchLocation}%`,
+      );
     }
 
     devicesQuery = devicesQuery.order('name', { ascending: true });
