@@ -311,9 +311,10 @@ describe('other kinds of sensors', () => {
     expect(hourly[3].co2).toBe(900);
   });
 
-  it('adds up rain and averages the rest of the weather', () => {
+  it('counts the hours with rain and averages the rest of the weather', () => {
     const weather = (hour: number) => ({
-      rainfall: hour < 4 ? 1.5 : 0,
+      // One burst must not count for more than its hour.
+      rainfall: hour === 0 ? 304.8 : hour < 4 ? 0.5 : 0,
       wind_speed: hour === 9 ? 7 : 1,
       uv_index: hour === 12 ? 4.2 : 0,
       lux: 1000,
@@ -323,18 +324,18 @@ describe('other kinds of sensors', () => {
     expect(
       compute({ ...input, readings: day('2026-11-21', weather) }).summary,
     ).toMatchObject({
-      rain: 6,
+      rainHours: 4,
       windSpeed: 1.3,
       windMax: 7,
       uvMax: 4.2,
       illuminance: 1000,
       pressure: 1013.4,
     });
-    // Three hours missing: the rain would be too low.
+    // Three hours missing: there may have been more rain.
     expect(
       compute({ ...input, readings: day('2026-11-21', weather, [1, 2, 3]) })
         .summary,
-    ).toMatchObject({ rain: null, windMax: 7 });
+    ).toMatchObject({ rainHours: null, windMax: 7 });
   });
 
   it('knows the average, highest and lowest water level', () => {

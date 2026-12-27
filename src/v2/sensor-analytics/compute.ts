@@ -19,7 +19,7 @@ import type {
 export const MIN_HOURS_PER_DAY = 20;
 /** A measurement counts when it has this share of the hours it is made from. */
 const MIN_SHARE = 0.75;
-/** Light and rain are sums: a missing hour makes them too low. */
+/** For a day's light and hours with rain: a missing hour makes them too low. */
 const MIN_SUM_SHARE = 0.9;
 /** Relative humidity (%) from which an hour counts as humid. */
 export const HUMID_FROM = 90;
@@ -243,10 +243,13 @@ function light(day: Day): number | null {
   return hours.length === 0 ? null : sum(hours) * 0.0036;
 }
 
-/** Rain over the day (mm): readings are a rate per hour. */
-function rain(day: Day): number | null {
+/**
+ * Hours with rain. Not how much fell: a reading is how hard it rains at that
+ * moment (up to 305 mm/h in a burst), so adding them up says nothing.
+ */
+function rainHours(day: Day): number | null {
   const hours = measured(day, 'rain', 'all', MIN_SUM_SHARE);
-  return hours.length === 0 ? null : sum(hours);
+  return hours.length === 0 ? null : hours.filter((rate) => rate > 0).length;
 }
 
 /** Everything counted on a day. An hour without a row had nothing to count. */
@@ -284,7 +287,7 @@ function summarizeDay(day: Day): SensorAnalyticsDayDto {
     light: round(light(day), 2),
     illuminance: average('illuminance', 0, 'day'),
     uvMax: round(highest(day, 'uvIndex'), 1),
-    rain: round(rain(day), 1),
+    rainHours: rainHours(day),
     windSpeed: average('windSpeed', 1),
     pressure: average('pressure', 1),
     soilTemperature: average('soilTemperature', 2),
@@ -352,7 +355,7 @@ function summarize(
       overDays((each) => highest(each, 'uvIndex')),
       1,
     ),
-    rain: round(overDays(rain), 1),
+    rainHours: round(overDays(rainHours), 1),
     windSpeed: round(average('windSpeed'), 1),
     windMax: round(top('windSpeed'), 1),
     pressure: round(average('pressure'), 1),
