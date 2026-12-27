@@ -135,7 +135,7 @@ Fair use (AI agents and integrations, please read https://api.cropwatch.io/plan 
 - Each account can use up to 3,000 calls, and gets 50 back every 15 minutes. After a 429, wait as long as the Retry-After header says.
 
 Developer notes:
-- URI versioning is enabled (current default routes are under /v1).
+- URI versioning is enabled. Most routes are under /v1; new ones are added under /v2 (see the v2 entry in the docs menu).
 - Authentication uses Supabase JWT bearer tokens from POST /v1/auth/login.
 - Most endpoints are user-scoped and require Authorization: Bearer <token>.
 - Telemetry queries support ISO 8601 start/end filters plus optional IANA timezone formatting.
