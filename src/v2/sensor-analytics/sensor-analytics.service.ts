@@ -7,25 +7,22 @@ import {
 import { SupabaseService } from '../../supabase/supabase.service';
 import type { AuthenticatedUser } from '../../v1/auth/authenticated-user';
 import { AccessService, Action } from '../../v1/common/authz';
-import { selectAllPages } from '../../v1/common/postgrest-pages.helper';
+import {
+  type PostgrestPage,
+  selectAllPages,
+} from '../../v1/common/postgrest-pages.helper';
 import { TimezoneFormatterService } from '../../v1/common/timezone-formatter.service';
 import { CropsService } from '../../v1/crops/crops.service';
-import {
-  computeSoilAnalytics,
-  datesBetween,
-  type SoilReading,
-} from './compute';
+import { computeSensorAnalytics, datesBetween, type Reading } from './compute';
 import { toCoordinates } from './daylight';
-import type { SoilAnalyticsQueryDto } from './dto/soil-analytics-query.dto';
-import type { SoilAnalyticsDto } from './dto/soil-analytics.dto';
+import { SOURCES, type Source } from './sources';
+import type { SensorAnalyticsQueryDto } from './dto/sensor-analytics-query.dto';
+import type { SensorAnalyticsDto } from './dto/sensor-analytics.dto';
 
 /** The raw readings are read on each request, so the period stays short. */
 export const MAX_DAYS = 31;
 /** Days per query: at one reading every 10 minutes this fits in one page. */
 const DAYS_PER_QUERY = 6;
-
-const READING_COLUMNS =
-  'created_at, temperature_c, moisture, ec, ph, air_temperature_c, air_humidity, ppfd, co2';
 
 type One<T> = T | T[] | null;
 interface DeviceRecord {
@@ -43,9 +40,9 @@ interface DeviceRecord {
 const first = <T>(value: One<T> | undefined): T | null =>
   (Array.isArray(value) ? value[0] : value) ?? null;
 
-/** Averages, daily values and the average day of one soil sensor. */
+/** Averages, daily values and the average day of one sensor. */
 @Injectable()
-export class SoilAnalyticsService {
+export class SensorAnalyticsService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly access: AccessService,
@@ -56,20 +53,24 @@ export class SoilAnalyticsService {
   async getAnalytics(
     user: AuthenticatedUser,
     rawDevEui: string,
-    { from, to, timezone }: SoilAnalyticsQueryDto,
-  ): Promise<SoilAnalyticsDto> {
+    { from, to, timezone }: SensorAnalyticsQueryDto,
+  ): Promise<SensorAnalyticsDto> {
     const devEui = rawDevEui.trim();
     this.timezones.assertValidTimeZone(timezone);
     const dates = this.assertPeriod(from, to);
 
     await this.access.assertDeviceAccess(user, devEui, Action.DataRead);
     const device = await this.findDevice(devEui);
-    if (first(device.cw_device_type)?.data_table_v2 !== 'cw_soil_data') {
-      throw new BadRequestException('Not a soil sensor');
+    const table = first(device.cw_device_type)?.data_table_v2 ?? '';
+    const source = SOURCES[table];
+    if (!source) {
+      throw new BadRequestException(
+        'This device has no measurements to average',
+      );
     }
 
     const [readings, crop] = await Promise.all([
-      this.findReadings(devEui, dates, timezone),
+      this.findReadings(table, source, devEui, dates, timezone),
       device.crop_type_id === null
         ? null
         : this.crops.findOne(device.crop_type_id),
@@ -88,7 +89,8 @@ export class SoilAnalyticsService {
         nameEn: crop.name_en,
         nameJa: crop.name_ja,
       },
-      ...computeSoilAnalytics({
+      ...computeSensorAnalytics({
+        source,
         readings,
         from,
         to,
@@ -144,10 +146,12 @@ export class SoilAnalyticsService {
 
   /** The period's readings, a few days per query and all queries at once. */
   private async findReadings(
+    table: string,
+    { time, thenBy, columns }: Source,
     devEui: string,
     dates: string[],
     timezone: string,
-  ): Promise<SoilReading[]> {
+  ): Promise<Reading[]> {
     const starts = dates.filter((_, i) => i % DAYS_PER_QUERY === 0);
     const end = new Date(Date.parse(dates[dates.length - 1]) + 86_400_000)
       .toISOString()
@@ -159,21 +163,26 @@ export class SoilAnalyticsService {
         .toISOString();
     });
 
+    const select = [time, ...Object.values(columns)].join(', ');
+
     const parts = await Promise.all(
       starts.map((_, i) =>
-        selectAllPages<SoilReading>(
-          (fromRow, toRow) =>
-            this.supabase
-              .getClient()
-              .from('cw_soil_data')
-              .select(READING_COLUMNS)
-              .eq('dev_eui', devEui)
-              .gte('created_at', bounds[i])
-              .lt('created_at', bounds[i + 1])
-              .order('created_at', { ascending: true })
-              .range(fromRow, toRow),
-          'Failed to fetch soil data',
-        ),
+        selectAllPages<Reading>((fromRow, toRow) => {
+          const query = this.supabase
+            .getClient()
+            .from(table as 'cw_soil_data')
+            .select(select)
+            .eq('dev_eui', devEui)
+            .gte(time, bounds[i])
+            .lt(time, bounds[i + 1])
+            .order(time, { ascending: true });
+          return (thenBy
+            ? query.order(thenBy, { ascending: true })
+            : query
+          ).range(fromRow, toRow) as unknown as PromiseLike<
+            PostgrestPage<Reading>
+          >;
+        }, 'Failed to fetch the readings'),
       ),
     );
     return parts.flat();

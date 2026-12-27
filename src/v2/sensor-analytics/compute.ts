@@ -1,15 +1,16 @@
 import type { CropTargetDto } from '../../v1/crops/dto/crop-type.dto';
 import { isDayHour, type Coordinates } from './daylight';
+import { FIELDS, type Field, type Source } from './sources';
 import type {
-  SoilAnalyticsDayDto,
-  SoilAnalyticsHourDto,
-  SoilAnalyticsSummaryDto,
-  SoilAnalyticsTargetsDto,
-  SoilTargetBandDto,
-} from './dto/soil-analytics.dto';
+  SensorAnalyticsDayDto,
+  SensorAnalyticsHourDto,
+  SensorAnalyticsSummaryDto,
+  SensorAnalyticsTargetsDto,
+  TargetBandDto,
+} from './dto/sensor-analytics.dto';
 
 /**
- * The numbers behind a soil comparison: raw readings become hourly averages,
+ * The numbers behind a comparison of sensors: raw readings become hourly averages,
  * and every figure is made from those hours, so a sensor that sends more often
  * does not weigh more. No I/O here.
  */
@@ -18,37 +19,19 @@ import type {
 export const MIN_HOURS_PER_DAY = 20;
 /** A measurement counts when it has this share of the hours it is made from. */
 const MIN_SHARE = 0.75;
-/** Light is a sum, so a missing hour makes it too low: only a few may miss. */
-const MIN_LIGHT_SHARE = 0.9;
+/** Light and rain are sums: a missing hour makes them too low. */
+const MIN_SUM_SHARE = 0.9;
 /** Relative humidity (%) from which an hour counts as humid. */
 export const HUMID_FROM = 90;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
-export interface SoilReading {
-  created_at: string;
-  temperature_c: number | string | null;
-  moisture: number | string | null;
-  ec: number | string | null;
-  ph: number | string | null;
-  air_temperature_c: number | string | null;
-  air_humidity: number | string | null;
-  ppfd: number | string | null;
-  co2: number | string | null;
-}
+/** A row of the sensor's table. Numeric columns may arrive as strings. */
+export type Reading = Record<string, number | string | null | undefined>;
 
-const FIELDS = [
-  'temperature_c',
-  'moisture',
-  'ec',
-  'ph',
-  'air_temperature_c',
-  'air_humidity',
-  'ppfd',
-  'co2',
-] as const;
-type Field = (typeof FIELDS)[number];
+/** More than all of the air: what a sensor sends when it has an error. */
+const MAX_CO2 = 1_000_000;
 
 type Part = 'all' | 'day' | 'night';
 
@@ -64,11 +47,15 @@ interface Hour {
   date: string;
   hour: number;
   isDay: boolean;
+  /** Each measurement's average, or its total for counts. */
   values: Partial<Record<Field, number>>;
+  lowest: Partial<Record<Field, number>>;
+  highest: Partial<Record<Field, number>>;
 }
 
-export interface SoilAnalyticsInput {
-  readings: SoilReading[];
+export interface SensorAnalyticsInput {
+  source: Source;
+  readings: Reading[];
   /** Inclusive local dates, YYYY-MM-DD. */
   from: string;
   to: string;
@@ -78,13 +65,13 @@ export interface SoilAnalyticsInput {
   targets: CropTargetDto[];
 }
 
-export interface SoilAnalyticsResult {
+export interface SensorAnalyticsResult {
   coverage: number;
   gapDays: number;
-  targets: SoilAnalyticsTargetsDto;
-  summary: SoilAnalyticsSummaryDto;
-  daily: SoilAnalyticsDayDto[];
-  hourly: SoilAnalyticsHourDto[];
+  targets: SensorAnalyticsTargetsDto;
+  summary: SensorAnalyticsSummaryDto;
+  daily: SensorAnalyticsDayDto[];
+  hourly: SensorAnalyticsHourDto[];
 }
 
 /** Every date from `from` to `to`, both included. */
@@ -97,9 +84,9 @@ export function datesBetween(from: string, to: string): string[] {
   return dates;
 }
 
-export function computeSoilAnalytics(
-  input: SoilAnalyticsInput,
-): SoilAnalyticsResult {
+export function computeSensorAnalytics(
+  input: SensorAnalyticsInput,
+): SensorAnalyticsResult {
   const targets = pickTargets(input.targets);
   const dates = datesBetween(input.from, input.to);
   const byDate = new Map<string, Hour[]>(dates.map((date) => [date, []]));
@@ -117,7 +104,7 @@ export function computeSoilAnalytics(
   };
 }
 
-function toDay(date: string, hours: Hour[], input: SoilAnalyticsInput): Day {
+function toDay(date: string, hours: Hour[], input: SensorAnalyticsInput): Day {
   const midnight = Date.parse(`${date}T00:00:00Z`);
   const offset = input.offsetMs(new Date(midnight));
   const day = Array.from({ length: 24 }, (_, hour) =>
@@ -131,8 +118,8 @@ function toDay(date: string, hours: Hour[], input: SoilAnalyticsInput): Day {
   };
 }
 
-/** Raw readings to one average per local clock hour. */
-function toHours(input: SoilAnalyticsInput): Hour[] {
+/** Raw readings to one value per local clock hour. */
+function toHours(input: SensorAnalyticsInput): Hour[] {
   const hours = new Map<
     string,
     Hour & { sums: Partial<Record<Field, [sum: number, n: number]>> }
@@ -141,7 +128,7 @@ function toHours(input: SoilAnalyticsInput): Hour[] {
   const offsets = new Map<number, number>();
 
   for (const reading of input.readings) {
-    const time = Date.parse(reading.created_at);
+    const time = Date.parse(String(reading[input.source.time]));
     if (!Number.isFinite(time)) continue;
     const utcHour = Math.floor(time / HOUR_MS);
     let offset = offsets.get(utcHour);
@@ -158,15 +145,25 @@ function toHours(input: SoilAnalyticsInput): Hour[] {
     let entry = hours.get(key);
     if (!entry) {
       const isDay = isDayHour(start - offset, hour, input.coordinates);
-      entry = { date, hour, isDay, values: {}, sums: {} };
+      entry = {
+        date,
+        hour,
+        isDay,
+        values: {},
+        lowest: {},
+        highest: {},
+        sums: {},
+      };
       hours.set(key, entry);
     }
     for (const field of FIELDS) {
-      const value = readField(reading, field);
+      const value = readField(reading, field, input.source);
       if (value === null) continue;
       const sum = (entry.sums[field] ??= [0, 0]);
       sum[0] += value;
       sum[1] += 1;
+      entry.lowest[field] = Math.min(value, entry.lowest[field] ?? value);
+      entry.highest[field] = Math.max(value, entry.highest[field] ?? value);
     }
   }
 
@@ -174,26 +171,38 @@ function toHours(input: SoilAnalyticsInput): Hour[] {
   for (const { sums, ...hour } of hours.values()) {
     for (const field of FIELDS) {
       const sum = sums[field];
-      if (sum) hour.values[field] = sum[0] / sum[1];
+      if (sum) {
+        hour.values[field] = input.source.counts ? sum[0] : sum[0] / sum[1];
+      }
     }
     if (Object.keys(hour.values).length > 0) result.push(hour);
   }
   return result;
 }
 
-/** A usable number, or null. Numeric columns may arrive as strings. */
-function readField(reading: SoilReading, field: Field): number | null {
-  const raw = reading[field];
-  if (raw === null || raw === undefined || raw === '') return null;
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return null;
+/** A usable number, or null. */
+function readField(
+  reading: Reading,
+  field: Field,
+  { columns }: Source,
+): number | null {
+  const number = (name: Field) => {
+    const column = columns[name];
+    const raw = column === undefined ? null : reading[column];
+    if (raw === null || raw === undefined || raw === '') return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  };
+  const value = number(field);
   // Moisture of exactly 0 means the probe is not in the soil (or not
   // connected), so neither its moisture nor its EC says anything.
   if (
-    (field === 'moisture' || field === 'ec') &&
-    reading.moisture !== null &&
-    Number(reading.moisture) === 0
+    (field === 'soilMoisture' || field === 'soilEc') &&
+    number('soilMoisture') === 0
   ) {
+    return null;
+  }
+  if (field === 'co2' && value !== null && (value <= 0 || value > MAX_CO2)) {
     return null;
   }
   return value;
@@ -222,7 +231,7 @@ function measured(
 }
 
 function humidHours(day: Day): number | null {
-  const humidity = measured(day, 'air_humidity');
+  const humidity = measured(day, 'airHumidity');
   return humidity.length === 0
     ? null
     : humidity.filter((value) => value >= HUMID_FROM).length;
@@ -230,31 +239,73 @@ function humidHours(day: Day): number | null {
 
 /** Light over the day (mol/m²): an hour at 1 µmol/m²/s is 0.0036 mol/m². */
 function light(day: Day): number | null {
-  const hours = measured(day, 'ppfd', 'day', MIN_LIGHT_SHARE);
+  const hours = measured(day, 'ppfd', 'day', MIN_SUM_SHARE);
   return hours.length === 0 ? null : sum(hours) * 0.0036;
 }
 
-function summarizeDay(day: Day): SoilAnalyticsDayDto {
+/** Rain over the day (mm): readings are a rate per hour. */
+function rain(day: Day): number | null {
+  const hours = measured(day, 'rain', 'all', MIN_SUM_SHARE);
+  return hours.length === 0 ? null : sum(hours);
+}
+
+/** Everything counted on a day. An hour without a row had nothing to count. */
+function counted(day: Day, field: Field): number | null {
+  const hours = day.complete ? values(day.hours, field) : [];
+  return hours.length === 0 ? null : sum(hours);
+}
+
+/** The highest single reading of a day. */
+function highest(day: Day, field: Field): number | null {
+  return measured(day, field).length === 0
+    ? null
+    : Math.max(...day.hours.map((hour) => hour.highest[field] ?? -Infinity));
+}
+
+function lowest(day: Day, field: Field): number | null {
+  return measured(day, field).length === 0
+    ? null
+    : Math.min(...day.hours.map((hour) => hour.lowest[field] ?? Infinity));
+}
+
+function summarizeDay(day: Day): SensorAnalyticsDayDto {
   const average = (field: Field, digits: number, part?: Part) =>
     round(mean(measured(day, field, part)), digits);
   return {
     date: day.date,
     complete: day.complete,
-    dayTemperature: average('air_temperature_c', 2, 'day'),
-    nightTemperature: average('air_temperature_c', 2, 'night'),
+    temperature: average('airTemperature', 2),
+    dayTemperature: average('airTemperature', 2, 'day'),
+    nightTemperature: average('airTemperature', 2, 'night'),
+    humidity: average('airHumidity', 1),
     humidHours: humidHours(day),
+    co2: average('co2', 0, 'day'),
+    co2Night: average('co2', 0, 'night'),
     light: round(light(day), 2),
-    soilTemperature: average('temperature_c', 2),
-    soilMoisture: average('moisture', 2),
-    soilEc: average('ec', 3),
-    soilPh: average('ph', 2),
+    illuminance: average('illuminance', 0, 'day'),
+    uvMax: round(highest(day, 'uvIndex'), 1),
+    rain: round(rain(day), 1),
+    windSpeed: average('windSpeed', 1),
+    pressure: average('pressure', 1),
+    soilTemperature: average('soilTemperature', 2),
+    soilMoisture: average('soilMoisture', 2),
+    soilEc: average('soilEc', 3),
+    soilPh: average('soilPh', 2),
+    waterLevel: average('waterLevel', 0),
+    people: counted(day, 'people'),
+    bicycles: counted(day, 'bicycles'),
+    motorcycles: counted(day, 'motorcycles'),
+    cars: counted(day, 'cars'),
+    trucks: counted(day, 'trucks'),
+    buses: counted(day, 'buses'),
+    trains: counted(day, 'trains'),
   };
 }
 
 function summarize(
   days: Day[],
-  targets: SoilAnalyticsTargetsDto,
-): SoilAnalyticsSummaryDto {
+  targets: SensorAnalyticsTargetsDto,
+): SensorAnalyticsSummaryDto {
   /** The average of the daily values, so every day weighs the same. */
   const overDays = (value: (day: Day) => number | null) =>
     mean(days.map(value).filter((v): v is number => v !== null));
@@ -263,53 +314,102 @@ function summarize(
   const hours = (field: Field, part?: Part) =>
     days.flatMap((day) => measured(day, field, part));
 
-  const day = average('air_temperature_c', 'day');
-  const night = average('air_temperature_c', 'night');
+  const all = (value: (day: Day) => number | null) =>
+    days.map(value).filter((v): v is number => v !== null);
+  const top = (field: Field) => {
+    const found = all((each) => highest(each, field));
+    return found.length === 0 ? null : Math.max(...found);
+  };
+  const bottom = (field: Field) => {
+    const found = all((each) => lowest(each, field));
+    return found.length === 0 ? null : Math.min(...found);
+  };
+  const perDay = (field: Field) =>
+    round(
+      overDays((each) => counted(each, field)),
+      0,
+    );
+
+  const day = average('airTemperature', 'day');
+  const night = average('airTemperature', 'night');
 
   return {
+    temperature: round(average('airTemperature'), 2),
+    temperatureMax: round(top('airTemperature'), 2),
+    temperatureMin: round(bottom('airTemperature'), 2),
     dayTemperature: round(day, 2),
     nightTemperature: round(night, 2),
     dayNightDifference:
       day === null || night === null ? null : round(day - night, 2),
-    humidity: round(average('air_humidity'), 1),
+    humidity: round(average('airHumidity'), 1),
     humidHours: round(overDays(humidHours), 1),
     co2: round(average('co2', 'day'), 0),
+    co2Night: round(average('co2', 'night'), 0),
+    co2Max: round(top('co2'), 0),
     light: round(overDays(light), 2),
+    illuminance: round(average('illuminance', 'day'), 0),
+    uvMax: round(
+      overDays((each) => highest(each, 'uvIndex')),
+      1,
+    ),
+    rain: round(overDays(rain), 1),
+    windSpeed: round(average('windSpeed'), 1),
+    windMax: round(top('windSpeed'), 1),
+    pressure: round(average('pressure'), 1),
     dayTemperatureInTarget: shareInBand(
-      hours('air_temperature_c', 'day'),
+      hours('airTemperature', 'day'),
       targets.dayTemperature,
     ),
-    soilTemperature: round(average('temperature_c'), 2),
+    soilTemperature: round(average('soilTemperature'), 2),
     soilTemperatureInTarget: shareInBand(
-      hours('temperature_c'),
+      hours('soilTemperature'),
       targets.soilTemperature,
     ),
-    soilMoisture: round(average('moisture'), 2),
-    soilMoistureInTarget: shareInBand(hours('moisture'), targets.soilMoisture),
-    moistureSwing: round(standardDeviation(hours('moisture')), 2),
-    soilEc: round(average('ec'), 3),
-    soilPh: round(average('ph'), 2),
+    soilMoisture: round(average('soilMoisture'), 2),
+    soilMoistureInTarget: shareInBand(
+      hours('soilMoisture'),
+      targets.soilMoisture,
+    ),
+    moistureSwing: round(standardDeviation(hours('soilMoisture')), 2),
+    soilEc: round(average('soilEc'), 3),
+    soilPh: round(average('soilPh'), 2),
+    waterLevel: round(average('waterLevel'), 0),
+    waterLevelMax: round(top('waterLevel'), 0),
+    waterLevelMin: round(bottom('waterLevel'), 0),
+    people: perDay('people'),
+    bicycles: perDay('bicycles'),
+    motorcycles: perDay('motorcycles'),
+    cars: perDay('cars'),
+    trucks: perDay('trucks'),
+    buses: perDay('buses'),
+    trains: perDay('trains'),
   };
 }
 
 /** The average of each clock hour, over the complete days. */
-function hourlyProfile(days: Day[]): SoilAnalyticsHourDto[] {
+function hourlyProfile(days: Day[]): SensorAnalyticsHourDto[] {
   const hours = days.filter((day) => day.complete).flatMap((day) => day.hours);
   return Array.from({ length: 24 }, (_, hour) => {
     const now = hours.filter((entry) => entry.hour === hour);
+    const average = (field: Field, digits: number) =>
+      round(mean(values(now, field)), digits);
     return {
       hour,
-      airTemperature: round(mean(values(now, 'air_temperature_c')), 2),
-      soilTemperature: round(mean(values(now, 'temperature_c')), 2),
+      airTemperature: average('airTemperature', 2),
+      soilTemperature: average('soilTemperature', 2),
+      co2: average('co2', 0),
+      waterLevel: average('waterLevel', 0),
+      people: average('people', 1),
+      cars: average('cars', 1),
     };
   });
 }
 
-function pickTargets(targets: CropTargetDto[]): SoilAnalyticsTargetsDto {
+function pickTargets(targets: CropTargetDto[]): SensorAnalyticsTargetsDto {
   const band = (
     metric: string,
     period: 'all' | 'day' | 'night',
-  ): SoilTargetBandDto | null => {
+  ): TargetBandDto | null => {
     const rows = targets.filter((target) => target.metric === metric);
     const row =
       rows.find((target) => target.period === period) ??
@@ -355,7 +455,7 @@ function standardDeviation(numbers: number[]): number | null {
 /** The share (0 to 1) of the hours inside the band. */
 function shareInBand(
   numbers: number[],
-  band: SoilTargetBandDto | null,
+  band: TargetBandDto | null,
 ): number | null {
   if (!band || numbers.length === 0) return null;
   const inside = numbers.filter(
