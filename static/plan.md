@@ -14,13 +14,13 @@ Base URL: `https://api.cropwatch.io`. All endpoints: `/llms.txt` and `/docs-json
 
 ## Why 10 minutes
 
-Most sensors send data every 15 minutes, some every 10 to 70 minutes. Asking more often returns the same reading again. It does not make a sensor send sooner. It only uses up the account's calls, and then the API refuses the calls your users need.
+Sensors send data about every 10 minutes, and a few only once an hour. Asking more often returns the same reading again. It does not make a sensor send sooner. It only uses up the account's calls, and then the API refuses the calls your users need.
 
 ## The plan
 
 ### 1. Log in once
 
-`POST /v1/auth/login` with `{ "email", "password" }`. Keep `result.accessToken` and use it until `result.expires_at` (Unix time in seconds). Then log in again. Do not log in for every call or every round: logging in is limited to 2 times a minute.
+`POST /v1/auth/login` with `{ "email", "password" }`. Keep `result.accessToken` and use it until `result.expires_at` (Unix time in seconds). Then log in again. Do not log in for every call or every round: logging in is limited to 2 times a minute. A `400` means the email or password is wrong: stop, and tell your user.
 
 Keep the password and the token on a server. Never put them in a web page or an app that others can open.
 
@@ -37,25 +37,29 @@ Run one timer per account, on one machine. Start it at a random moment, not exac
 
 ### 3. Check how long ago data came in
 
-For each device in `data`, `created_at` is when it last sent data, and `default_upload_interval` is how many minutes its type of sensor normally waits between two readings.
+For each device in `data`, `created_at` is when it last sent data, and `default_upload_interval` is how many minutes this type of device may be silent before it counts as late.
 
 | What you see | What it means | What to do |
 |---|---|---|
 | `created_at` is the same as last time | Nothing new | Nothing. Wait for the next round. |
 | `created_at` is newer | A new reading | Save it. Get more details only if you need them (step 4). |
-| Older than 2 times the interval | The device is late or offline | Show your user the time of the last reading. **Keep the 10 minutes.** Asking more often does not bring the device back. |
+| Older than the interval | The device is late, or offline when it stays silent | Show your user the time of the last reading. **Keep the 10 minutes.** Asking more often does not bring the device back. |
 
-A device can have its own interval: see `upload_interval` in `GET /v1/devices/:dev_eui`. It rarely changes, so read it once a day at most.
+A device can have its own interval: `upload_interval` in `GET /v1/devices?skip=0&take=1000`. When it has a value, use it instead. It rarely changes, so read it once a day at most.
 
 ### 4. Get details only when there is something new
 
-The call in step 2 returns the two main values of each device. If you need every value, ask only for devices with a new `created_at`, and only for the time you do not have yet:
+The call in step 2 returns only the main values of each device. If you need every value, ask only for devices with a new `created_at`, and only for the time you do not have yet:
 
 ```
-GET /v1/devices/:dev_eui/data-within-range?start=<last saved created_at>&end=<now>&take=144
+GET /v1/devices/:dev_eui/data-within-range?start=<created_at of your newest saved reading>&end=<now>&take=144
 ```
 
-The newest reading comes first, and the last one you saved can be in the answer again. `404` means there are no readings in that time.
+Use the `created_at` of the reading itself here, not the one from step 2, which can be up to a minute later. Write times in UTC, such as `2026-01-31T00:00:00Z`.
+
+The newest reading comes first, and the last one you saved is in the answer again. If you get as many as `take`, get the rest with `skip`. `404` means there are no readings in that time.
+
+This costs one call per device. **With more than 10 devices, do it once an hour instead of every round.** One call then returns every reading since the last time, so you miss nothing.
 
 Load older history once, save it, and do not load it again. Old readings do not change.
 
@@ -68,7 +72,7 @@ Opening a page, moving a chart or asking a question must not cause a call when y
 - **`429`**: stop all calls for this account. Wait the number of seconds in the `Retry-After` header (its name can have an ending, such as `Retry-After-allowance`; use the longest one). Do not try again before that.
 - **`401`**: log in once and repeat the call once. If it fails again, stop and tell your user.
 - **`5xx` or no answer**: wait for the next round. Do not repeat the call in a loop.
-- **`404` from step 2**: the account has no devices to show.
+- **`404` from step 2**: the account has no devices to show. Do not ask again until your user has added one.
 
 ## The limits
 
@@ -83,7 +87,7 @@ This plan needs about 144 calls a day, plus the details in step 4.
 const API = 'https://api.cropwatch.io/v1';
 const EVERY = 10 * 60 * 1000;
 const saved = new Map(); // dev_eui -> latest reading. Use a database in a real program.
-let token, expiresAt = 0, waitUntil = 0;
+let token, expiresAt = 0, waitUntil = 0, stopped = false;
 
 async function login() {
   const res = await fetch(`${API}/auth/login`, {
@@ -91,6 +95,7 @@ async function login() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: process.env.CW_EMAIL, password: process.env.CW_PASSWORD }),
   });
+  if (res.status === 400) stopped = true; // wrong email or password: trying again does not help
   if (!res.ok) throw new Error(`Login failed: ${res.status}`);
   ({ accessToken: token, expires_at: expiresAt } = (await res.json()).result);
 }
@@ -123,14 +128,21 @@ function minutesSinceData(devEui) {
 
 async function run() {
   await round().catch((error) => console.error(error.message));
-  setTimeout(run, EVERY);
+  if (!stopped) setTimeout(run, EVERY);
 }
 setTimeout(run, Math.random() * 60_000);
 ```
 
 ## If you answer questions with the MCP tools
 
-At `/v1/mcp` the same rules apply. Call a tool when your user asks something, and use the answer again for the next 10 minutes. Do not call tools again and again to wait for a new reading.
+The same rules apply at `/v1/mcp`. The tools only read:
+
+- `get_latest_readings`: the current values of all devices and how old they are. Start here.
+- `get_device_readings`: the history of one device.
+- `list_active_alarms`: the alarms that are on now.
+- `list_devices` and `get_device`: names, locations and other details.
+
+Call a tool when your user asks something, and use the answer again for the next 10 minutes. Do not call tools again and again to wait for a new reading. For a program that runs all the time, use the plan above, not the MCP tools.
 
 ## Check yourself before you finish
 

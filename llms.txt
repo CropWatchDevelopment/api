@@ -8,7 +8,7 @@ This file is the LLM-oriented contract for the API. It is intended to be loaded 
 
 Follow the plan at https://api.cropwatch.io/plan (`static/plan.md` in the repo). In short:
 
-- Use **one timer that runs every 10 minutes**, and never ask for the same data more often. Most sensors send data every 15 minutes, so asking more often returns the same reading.
+- Use **one timer that runs every 10 minutes**, and never ask for the same data more often. Sensors send data about every 10 minutes, so asking more often returns the same reading.
 - Get all devices with **one call**: `GET /v1/devices/latest-primary-data?skip=0&take=1000`. Without `take` you get only 10.
 - Check how long ago each device sent data (`created_at`). Ask for details only when it is newer than the one you saved. A device that is late does not come back sooner when you ask more often.
 - Save the data and answer your users from the saved copy. Opening a page must not cause a call while the data is less than 10 minutes old.
@@ -91,7 +91,7 @@ All paths are prefixed with `/v1`. "Auth" column: `JWT` = requires `Authorizatio
 | Method | Path | Auth | Body / Query | Notes |
 |---|---|---|---|---|
 | GET | `/devices` | JWT | `?skip&take&group&name&location` | Returns devices visible to the caller. Filters on `group`, `name`, `location` (all optional substring/equality). |
-| GET | `/devices/status` | JWT | `?skip&take` | Online/offline status summary. |
+| GET | `/devices/status` | JWT | — | How many devices are online and offline: `{ online, offline }`. |
 | GET | `/devices/groups` | JWT | — | Distinct group names for the user. |
 | GET | `/devices/device-types` | JWT | — | Catalog of device types (`cw_device_type`). |
 | GET | `/devices/latest-primary-data` | JWT | `?skip&take&group-by-device-group&name&location&locationGroup` | Latest primary/secondary value of all devices in one call, with `created_at` (when the device last sent data). The best call for a timer. Send `take` (default 10). |
@@ -159,36 +159,41 @@ For devices that support relay actuation over LoRaWAN downlink (via TTI).
 |---|---|---|---|
 | GET | `/gateway` | JWT | List the caller's gateways. |
 | GET | `/gateway/:gatewayId` | JWT | Single gateway. |
+| GET | `/gateway/:gatewayId/devices` | JWT | Devices recently heard through a gateway. |
+| GET | `/gateway/by-device/:devEui` | JWT | Gateways that heard a device. |
 
 ### Rules (alerting) — `/v1/rules`
 Threshold-based rules that fire notifications when criteria are met.
 
 | Method | Path | Auth | Body / Query |
 |---|---|---|---|
-| POST | `/rules` | JWT | `CreateRuleDto` |
-| GET | `/rules` | JWT | `?name` |
+| POST | `/rules` | JWT | `SaveRuleTemplateDto` |
+| GET | `/rules` | JWT | `?search` |
 | GET | `/rules/triggered` | JWT | — |
 | GET | `/rules/triggered/count` | JWT | — |
 | GET | `/rules/:id` | JWT | — |
-| PATCH | `/rules/:id` | JWT | `UpdateRuleDto` |
+| GET | `/rules/:id/history` | JWT | — |
+| POST | `/rules/:id/pause` | JWT | — |
+| POST | `/rules/:id/start` | JWT | — |
+| PATCH | `/rules/:id` | JWT | `SaveRuleTemplateDto` |
 | DELETE | `/rules/:id` | JWT | — |
 
-`CreateRuleDto` required fields: `action_recipient` (string), `name` (string), `notifier_type` (int — channel: email/sms/etc., see DB enum), `ruleGroupId` (string). Optional: `dev_eui`, `is_triggered`, `last_triggered`, `profile_id`, `send_using`, `trigger_count`, plus `cw_rule_criteria: RuleCriteriaDto[]` (the actual threshold conditions).
+For the body of a rule, see `SaveRuleTemplateDto` in `/docs-json-v1`.
 
 ### Reports — `/v1/reports`
 Scheduled reports with recipients, alert points, and data-processing schedules.
 
 | Method | Path | Auth | Body / Notes |
 |---|---|---|---|
-| POST | `/reports` | JWT | `CreateReportDto` (see below) |
-| GET | `/reports` | JWT | `?name` |
+| POST | `/reports` | JWT | `SaveReportTemplateDto` |
+| GET | `/reports` | JWT | `?search` |
 | GET | `/reports/:id` | JWT | — |
-| GET | `/reports/history/:dev_eui` | JWT | List generated report runs for a device. |
-| GET | `/reports/download/:dev_eui/:report_id/:reportName` | JWT | Stream a generated report file. |
-| PATCH | `/reports/:report_id` | JWT | `UpdateReportDto` |
+| GET | `/reports/:id/history` | JWT | Generated PDFs of a report, newest first. |
+| GET | `/reports/download/:dev_eui/:reportName` | JWT | A signed URL to download a generated PDF. |
+| PATCH | `/reports/:report_id` | JWT | `SaveReportTemplateDto` |
 | DELETE | `/reports/:report_id` | JWT | — |
 
-`CreateReportDto` required: `dev_eui`, `name`. Optional: `data_pull_interval` (minutes), `report_id` (uuid str), and the four nested arrays `report_user_schedule[]`, `report_alert_points[]`, `report_recipients[]`, `report_data_processing_schedules[]`. Each nested type lives in `src/v1/reports/dto/`.
+For the body of a report, see `SaveReportTemplateDto` in `/docs-json-v1`.
 
 ### Payments — `/v1/payments` (Stripe)
 Billing model: one **device subscription** (per-seat, minimum 3 seats; one `device_licenses` row per seat, a seat is attached to at most one device) plus an optional flat **reporting add-on**. Stripe is the source of truth; `billing_customers` caches state. `billing_mode='manual'` customers are invoiced outside Stripe and get seats/reporting granted by staff.
@@ -221,10 +226,21 @@ Billing model: one **device subscription** (per-seat, minimum 3 seats; one `devi
 |---|---|---|---|
 | GET | `/admin/users` | JWT + staff | Every account, last active first: `{ userId, email, fullName, createdAt, lastLoginAt, lastActiveAt, banned, requestsToday, refusedToday, requestsPerDay }`. `requestsPerDay` is the average of the last 7 full days in Japan. The three counts are null while they can't be read. |
 
-### Power — `/v1/power`
-| Method | Path | Auth | Notes |
-|---|---|---|---|
-| GET | `/power/:id` | — | Currently unprotected example endpoint. Treat as placeholder. |
+### MCP server for AIs — `/v1/mcp`
+
+Streamable HTTP, with the same bearer token. Every tool only reads, and only shows what the user may see. Each request counts as one call.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `get_latest_readings` | `skip, take, name, group` | Current values of all devices, with `last_data_at`, `minutes_since_data` and `expected_within_minutes`. Start here. |
+| `get_device_readings` | `dev_eui, start, end, limit` | History of one device, newest first (default: last 24 hours). |
+| `list_active_alarms` | — | Alarms that are on now: rule, limits, device, since when. |
+| `list_devices` | `skip, take, name, group, location` | Names, locations, groups and `dev_eui`s. No sensor values. |
+| `get_device` | `dev_eui` | Details of one device. No sensor values. |
+
+### Everything else
+
+The API also has endpoints for organizations, groups, crops, notifications, dashboards and account settings, mostly for CropWatch's own app. See `/docs-json-v1`.
 
 ## Calling from another project
 
@@ -252,8 +268,8 @@ src/
     gateway/             # LoRaWAN gateways
     rules/               # threshold rules + criteria
     reports/             # scheduled reports + recipients + schedules
+    mcp/                 # MCP server for AIs
     payments/            # Stripe checkout/portal/seats/webhook
-    power/               # placeholder
     common/              # shared DTOs (ErrorResponseDto), TimezoneFormatterService
   utils/                 # gitCommit helper for Swagger version stamp
 database.types.ts        # Supabase-generated row/insert/update types
@@ -265,7 +281,6 @@ supabase/                # local Supabase project config + SQL migrations
 
 - Routes are logged per-request to the Nest logger as `<ip> - <url> - <method> - <status>`.
 - `trust proxy` is 1 (Vercel's proxy), so `req.ip` is the client address Vercel reports. Rate limits use it, or the browser address the web app forwards (`docs/audit-log.md`).
-- CSRF is wired (`csrf-csrf`) but not currently applied to a route group; treat it as not-yet-enforced.
 - Helmet CSP is configured for the Swagger UI assets only — frontends consuming the API should have their own CSP.
 - The `version` field shown in Swagger is the current git commit hash (`getCommit()` in `src/utils/gitCommit.ts`), useful for confirming what's deployed.
 

@@ -32,12 +32,16 @@
   <div class="grid grid--2" style="margin-top: var(--cw-space-6)">
     <CwCard title="Available tools">
       <ul style="margin:0; padding-left:1.2rem; line-height:1.8">
-        <li><code>list_devices</code> — list devices you can access (filter + paginate).</li>
-        <li><code>get_device</code> — fetch one device by <code>dev_eui</code>.</li>
+        <li><code>get_latest_readings</code> — current values of all devices, and how old they are.</li>
+        <li><code>get_device_readings</code> — history of one device.</li>
+        <li><code>list_active_alarms</code> — alarms that are on now.</li>
+        <li><code>list_devices</code> — find devices by name, group or location.</li>
+        <li><code>get_device</code> — details of one device by <code>dev_eui</code>.</li>
       </ul>
       <p class="muted" style="font-size:var(--cw-text-sm); margin:var(--cw-space-3) 0 0">
-        Every call runs through the same auth and row-level security as the REST API, so a client
-        only ever sees what its token permits.
+        Every call runs through the same login and access checks as the REST API, so a client only
+        ever sees what its token permits. Tokens expire after about an hour: then log in again and
+        replace the token.
       </p>
     </CwCard>
 
