@@ -114,4 +114,63 @@ ignore:
           neither tool passes one, so the abort path never runs.
         expires: 2027-01-14T00:00:00.000Z
         created: 2026-11-05T17:27:30.000Z
+  SNYK-JS-PICOMATCH-23050693:
+    - '@nestjs/cli > *':
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs, never user input. Not in the
+          production dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - '@nestjs/schematics > *':
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs, never user input. Not in the
+          production dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - '@types/jest > *':
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs, never user input. Not in the
+          production dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - jest > *:
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs, never user input. Not in the
+          production dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - ts-jest > *:
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs, never user input. Not in the
+          production dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+    - typescript-eslint > *:
+        reason: >-
+          Snyk lists no fixed picomatch. Dev-only: these tools match our
+          own config and file globs, never user input. Not in the
+          production dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+  SNYK-JS-FORMIDABLE-23787326:
+    - supertest > *:
+        reason: >-
+          Snyk lists no fixed version. Dev-only: supertest sends our tests'
+          own requests to a local copy of the API. Not in the production
+          dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
+  SNYK-JS-SUPERAGENT-23787350:
+    - supertest > *:
+        reason: >-
+          Snyk lists no fixed version. Dev-only: supertest sends our tests'
+          own requests to a local copy of the API. Not in the production
+          dependency tree.
+        expires: 2027-01-14T00:00:00.000Z
+        created: 2026-12-27T00:00:00.000Z
 patch: {}
