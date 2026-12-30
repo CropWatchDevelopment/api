@@ -1,7 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { validate } from 'class-validator';
 import { AuthService } from './auth.service';
+import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { runWithRequestContext } from '../audit/request-context';
 import { fakeRequestContext } from '../audit/audit.testing';
@@ -48,6 +50,42 @@ describe('AuthService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('updatePreferences', () => {
+    it('saves the language and leaves the other preferences out', async () => {
+      const single = jest
+        .fn()
+        .mockResolvedValue({ data: { language: 'vi' }, error: null });
+      const upsert = jest.fn(() => ({ select: () => ({ single }) }));
+      const from = jest.fn(() => ({ upsert }));
+      jest
+        .spyOn(service['supabaseService'], 'getClient')
+        .mockReturnValue({ from } as never);
+
+      await expect(
+        service.updatePreferences({ language: 'vi' }, { sub: 'u1' } as never),
+      ).resolves.toEqual({ language: 'vi' });
+      expect(from).toHaveBeenCalledWith('profile_preferences');
+      expect(upsert).toHaveBeenCalledWith(
+        {
+          user_id: 'u1',
+          language: 'vi',
+          updated_at: expect.any(String) as string,
+        },
+        { onConflict: 'user_id' },
+      );
+    });
+
+    it.each(['ja', 'en', 'es', 'vi', null])('accepts %s', async (language) => {
+      const dto = Object.assign(new UpdatePreferencesDto(), { language });
+      expect(await validate(dto)).toEqual([]);
+    });
+
+    it('refuses a language the app does not have', async () => {
+      const dto = Object.assign(new UpdatePreferencesDto(), { language: 'fr' });
+      expect(await validate(dto)).toHaveLength(1);
+    });
   });
 
   describe('loginWithPassword', () => {

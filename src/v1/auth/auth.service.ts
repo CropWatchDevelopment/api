@@ -81,6 +81,7 @@ const PREFERENCE_KEYS = [
   'co2_unit',
   'date_format',
   'time_format',
+  'language',
 ] as const;
 
 @Injectable()

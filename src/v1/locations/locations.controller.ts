@@ -70,7 +70,7 @@ export class LocationsController {
     name: 'accept-language',
     required: false,
     description:
-      'Sort language for names: English (en…) or Japanese (default).',
+      'Sort language for names: English (en…), Spanish (es…), Vietnamese (vi…) or Japanese (default).',
   })
   findAll(
     @CurrentUser() user: AuthenticatedUser,
@@ -93,7 +93,7 @@ export class LocationsController {
     name: 'accept-language',
     required: false,
     description:
-      'Sort language for names: English (en…) or Japanese (default).',
+      'Sort language for names: English (en…), Spanish (es…), Vietnamese (vi…) or Japanese (default).',
   })
   findLocationGroups(
     @CurrentUser() user: AuthenticatedUser,
