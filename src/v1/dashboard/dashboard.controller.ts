@@ -44,7 +44,7 @@ export class DashboardController {
     name: 'accept-language',
     required: false,
     description:
-      'Sort language for names: English (en…) or Japanese (default).',
+      'Sort language for names: English (en…), Spanish (es…), Vietnamese (vi…) or Japanese (default).',
   })
   async getDevices(
     @CurrentUser() user: AuthenticatedUser,
@@ -78,7 +78,7 @@ export class DashboardController {
     name: 'accept-language',
     required: false,
     description:
-      'Sort language for names: English (en…) or Japanese (default).',
+      'Sort language for names: English (en…), Spanish (es…), Vietnamese (vi…) or Japanese (default).',
   })
   async getLocations(
     @CurrentUser() user: AuthenticatedUser,

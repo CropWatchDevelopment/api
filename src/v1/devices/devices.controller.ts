@@ -227,7 +227,7 @@ export class DevicesController {
     name: 'accept-language',
     required: false,
     description:
-      'Sort language for names: English (en…) or Japanese (default).',
+      'Sort language for names: English (en…), Spanish (es…), Vietnamese (vi…) or Japanese (default).',
   })
   allDevicesInLocation(
     @CurrentUser() user: AuthenticatedUser,

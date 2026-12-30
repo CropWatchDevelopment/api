@@ -65,7 +65,7 @@ abstract class GroupsControllerBase {
     name: 'accept-language',
     required: false,
     description:
-      'Sort language for names: English (en…) or Japanese (default).',
+      'Sort language for names: English (en…), Spanish (es…), Vietnamese (vi…) or Japanese (default).',
   })
   @ApiOkResponse({ type: GroupDto, isArray: true })
   @ApiBadRequestResponse({
