@@ -28,6 +28,8 @@ const WIND_SPEED_UNITS = ['m_s', 'km_h', 'mph', 'kt'] as const;
 const CO2_UNITS = ['ppm', 'mg_m3'] as const;
 const DATE_FORMATS = ['yyyy_mm_dd', 'dd_mm_yyyy', 'mm_dd_yyyy'] as const;
 const TIME_FORMATS = ['24h', '12h'] as const;
+/** The languages of the app. */
+const LANGUAGES = ['ja', 'en', 'es', 'vi'] as const;
 
 export class UpdatePreferencesDto implements TableUpdate<'profile_preferences'> {
   @ApiProperty({ required: false, nullable: true, enum: THEMES })
@@ -105,4 +107,9 @@ export class UpdatePreferencesDto implements TableUpdate<'profile_preferences'> 
   @IsOptional()
   @IsIn(TIME_FORMATS)
   time_format?: string | null;
+
+  @ApiProperty({ required: false, nullable: true, enum: LANGUAGES })
+  @IsOptional()
+  @IsIn(LANGUAGES)
+  language?: string | null;
 }

@@ -2940,6 +2940,7 @@ export type Database = {
           date_format: string | null
           distance_unit: string | null
           ec_unit: string | null
+          language: string | null
           pressure_unit: string | null
           rainfall_unit: string | null
           soil_moisture_unit: string | null
@@ -2960,6 +2961,7 @@ export type Database = {
           date_format?: string | null
           distance_unit?: string | null
           ec_unit?: string | null
+          language?: string | null
           pressure_unit?: string | null
           rainfall_unit?: string | null
           soil_moisture_unit?: string | null
@@ -2980,6 +2982,7 @@ export type Database = {
           date_format?: string | null
           distance_unit?: string | null
           ec_unit?: string | null
+          language?: string | null
           pressure_unit?: string | null
           rainfall_unit?: string | null
           soil_moisture_unit?: string | null
